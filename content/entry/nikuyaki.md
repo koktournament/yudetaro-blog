@@ -114,7 +114,7 @@ categories: ["食"]
 <p>じっくり目に焼いて休ませる！これね。</p>
 <p>完成！</p>
 
-<aside style="border:1px solid #d9c9a8;background:#fffaf1;border-radius:10px;padding:12px 16px;margin:22px 0"><p style="margin:0 0 4px;font-size:11px;color:#8a7a5c;letter-spacing:.08em">広告</p><p style="margin:0 0 6px;font-size:14px;font-weight:600">低温調理器があると話が早い</p><p style="margin:0;font-size:14px"><a href="https://www.amazon.co.jp/s?k=%E4%BD%8E%E6%B8%A9%E8%AA%BF%E7%90%86%E5%99%A8&tag=udonyudetaro-22" target="_blank" rel="nofollow sponsored noopener">Amazonで『低温調理器』を探す ↗</a></p></aside>
+<aside style="border:2px solid #b8860b;background:#fdf0c0;border-radius:10px;padding:12px 16px;margin:22px 0"><p style="margin:0 0 4px;font-size:11px;font-weight:700;color:#5f4b0d;letter-spacing:.08em">広告</p><p style="margin:0 0 6px;font-size:14px;font-weight:600">低温調理器があると話が早い</p><p style="margin:0;font-size:15px;font-weight:700"><a href="https://www.amazon.co.jp/s?k=%E4%BD%8E%E6%B8%A9%E8%AA%BF%E7%90%86%E5%99%A8&tag=udonyudetaro-22" target="_blank" rel="nofollow sponsored noopener">Amazonで『低温調理器』を探す ↗</a></p></aside>
 
 <h3 id="低温調理器があるよって人">⑤低温調理器があるよ！って人</h3>
 <p><strong>ふざけないで！！こんなの見る必要ないでしょ！！！キー！</strong></p>

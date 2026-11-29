@@ -227,7 +227,7 @@ categories: ["漫画"]
 <p>肉には醤油！！！味覚もそっくり！やっぱりあんた息子だよ！</p>
 <p>嫌ってる親父にそっくりすぎる山岡さん。<strong>有罪でしょ？</strong></p>
 
-<aside style="border:1px solid #d9c9a8;background:#fffaf1;border-radius:10px;padding:12px 16px;margin:22px 0"><p style="margin:0 0 4px;font-size:11px;color:#8a7a5c;letter-spacing:.08em">広告</p><p style="margin:0 0 6px;font-size:14px;font-weight:600">美味しんぼを読み直すなら</p><p style="margin:0;font-size:14px"><a href="https://www.amazon.co.jp/s?k=%E7%BE%8E%E5%91%B3%E3%81%97%E3%82%93%E3%81%BC%20%E5%85%A8%E5%B7%BB&tag=udonyudetaro-22" target="_blank" rel="nofollow sponsored noopener">Amazonで『美味しんぼ 全巻』を探す ↗</a></p></aside>
+<aside style="border:2px solid #b8860b;background:#fdf0c0;border-radius:10px;padding:12px 16px;margin:22px 0"><p style="margin:0 0 4px;font-size:11px;font-weight:700;color:#5f4b0d;letter-spacing:.08em">広告</p><p style="margin:0 0 6px;font-size:14px;font-weight:600">美味しんぼを読み直すなら</p><p style="margin:0;font-size:15px;font-weight:700"><a href="https://www.amazon.co.jp/s?k=%E7%BE%8E%E5%91%B3%E3%81%97%E3%82%93%E3%81%BC%20%E5%85%A8%E5%B7%BB&tag=udonyudetaro-22" target="_blank" rel="nofollow sponsored noopener">Amazonで『美味しんぼ 全巻』を探す ↗</a></p></aside>
 
 <h3 id="七光り野郎山岡">七光り野郎山岡</h3>
 <p>まあ同じ事をやってしまってはいる。</p>

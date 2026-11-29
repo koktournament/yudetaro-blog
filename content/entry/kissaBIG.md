@@ -34,7 +34,7 @@ categories: ["食", "日常", "旅行", "レビュー"]
 <p><strong>ビィドリーム</strong>という<span style="text-decoration: underline;">漫画喫茶のチェーン店</span>はいつだって<strong>モーニングが食べ放題</strong>なんで、そっちに行ってね！愛知に３軒、岐阜に２軒あります。</p>
 <p><a href="http://dream-chain.com/">DreamChain | 東海エリアのまんが喫茶のパイオニア</a></p>
 
-<aside style="border:1px solid #d9c9a8;background:#fffaf1;border-radius:10px;padding:12px 16px;margin:22px 0"><p style="margin:0 0 4px;font-size:11px;color:#8a7a5c;letter-spacing:.08em">広告</p><p style="margin:0 0 6px;font-size:14px;font-weight:600">喫茶店のコーヒーは豆から</p><p style="margin:0;font-size:14px"><a href="https://www.amazon.co.jp/s?k=%E3%82%B3%E3%83%BC%E3%83%92%E3%83%BC%E8%B1%86&tag=udonyudetaro-22" target="_blank" rel="nofollow sponsored noopener">Amazonで『コーヒー豆』を探す ↗</a></p></aside>
+<aside style="border:2px solid #b8860b;background:#fdf0c0;border-radius:10px;padding:12px 16px;margin:22px 0"><p style="margin:0 0 4px;font-size:11px;font-weight:700;color:#5f4b0d;letter-spacing:.08em">広告</p><p style="margin:0 0 6px;font-size:14px;font-weight:600">喫茶店のコーヒーは豆から</p><p style="margin:0;font-size:15px;font-weight:700"><a href="https://www.amazon.co.jp/s?k=%E3%82%B3%E3%83%BC%E3%83%92%E3%83%BC%E8%B1%86&tag=udonyudetaro-22" target="_blank" rel="nofollow sponsored noopener">Amazonで『コーヒー豆』を探す ↗</a></p></aside>
 
 <h2 id="バイキングの内容がしょぼいのでは">バイキングの内容がしょぼいのでは？</h2>
 <p>そう思って当然、安すぎるもんね。まあ下の写真を見て欲しい</p>
