@@ -15,6 +15,9 @@ url: "/entry/ayashimassage/"
 <p>まあ、コレが成り立つのも少しはわかる。ウチの近くの店は、寂れたカラオケ喫茶、寂れた居酒屋、数年間ずっと空きテナント、その空きに入ったわけだ、おそらく賃料もかなり安いだろう、借り手が居ないんだもの。で設備もほとんど要らない、必要なのは人だけで、客は一日数人でも客単価は一万円ぐらいするだろう。一日数万でも設備も賃料もほぼかからない、一人でならなんとかやっていけてしまうのだろう。数人客が入るだけで良いのだ。</p>
 <p>しかし、いったいその数人はどこからやってくるのだろう？こんな店は近所の人しかわからない、だが、近所の人だけで成り立つのだろうか？近所だけに入りにくさはMAXだし。</p>
 <p>毎日毎日、通勤の行き帰りと車で前を通るので店名を覚えてしまった。相変わらず客が店内に入る姿や店員さんを見かけたことは無いのだが・・・</p>
+
+<aside style="border:1px solid #d9c9a8;background:#fffaf1;border-radius:10px;padding:12px 16px;margin:22px 0"><p style="margin:0 0 4px;font-size:11px;color:#8a7a5c;letter-spacing:.08em">広告</p><p style="margin:0 0 6px;font-size:14px;font-weight:600">怪しくないマッサージグッズは通販で</p><p style="margin:0;font-size:14px"><a href="https://www.amazon.co.jp/s?k=%E3%83%9E%E3%83%83%E3%82%B5%E3%83%BC%E3%82%B8%E3%82%B0%E3%83%83%E3%82%BA&tag=udonyudetaro-22" target="_blank" rel="nofollow sponsored noopener">Amazonで『マッサージグッズ』を探す ↗</a></p></aside>
+
 <h2>店名をググってみたら</h2>
 <p>覚えてしまった店名を何気にググってみて驚いたね。ホームページがあったのだ。</p>
 <p>集客はコレか！</p>

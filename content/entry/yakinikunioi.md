@@ -129,6 +129,9 @@ categories: ["日常", "食", "レビュー"]
 <p>事前に行うことで効果が増す！</p>
 <p><strong>焼肉前に消臭スプレーだ！</strong></p>
 <p><span style="text-decoration: underline;">臭いレベルが８から６になる</span>イメージだ。</p>
+
+<aside style="border:1px solid #d9c9a8;background:#fffaf1;border-radius:10px;padding:12px 16px;margin:22px 0"><p style="margin:0 0 4px;font-size:11px;color:#8a7a5c;letter-spacing:.08em">広告</p><p style="margin:0 0 6px;font-size:14px;font-weight:600">消臭スプレーは常備しておくと安心</p><p style="margin:0;font-size:14px"><a href="https://www.amazon.co.jp/s?k=%E6%B6%88%E8%87%AD%E3%82%B9%E3%83%97%E3%83%AC%E3%83%BC%20%E8%A1%A3%E9%A1%9E&tag=udonyudetaro-22" target="_blank" rel="nofollow sponsored noopener">Amazonで『消臭スプレー 衣類』を探す ↗</a></p></aside>
+
 <h2 id="３フローリングモップを準備しといて">３、フローリングモップを準備しといて！</h2>
 <p><a href="http://d.hatena.ne.jp/asin/B00O7AJ83E/udonyudetaro-22" class="asin"><img class="asin" title="花王 クイックルワイパー 本体 ワイド" src="https://images-fe.ssl-images-amazon.com/images/I/21dvGuKoisL.jpg" alt="花王 クイックルワイパー 本体 ワイド" /></a></p>
 <p>フローリングモップっていうとピンと来ない人には</p>

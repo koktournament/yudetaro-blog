@@ -99,6 +99,9 @@ description: "東濃地域（多治見など）で食べられる お湯割り�
 <p>地元客で行列するってことは、美味いってこと</p>
 <p>やっぱりこの辺りのソウルフードなんですよ。お湯割りラーメンの味って</p>
 <p><iframe class="embed-card embed-webcard" style="display: block; width: 100%; height: 155px; max-width: 500px; margin: 10px 0px;" title="あきん亭　ラーメンではない【らーめん】通販" src="https://hatenablog-parts.com/embed?url=http%3A%2F%2Fakintei.com%2Fwp%2F" frameborder="0" scrolling="no"></iframe><cite class="hatena-citation"><a href="http://akintei.com/wp/"> </a></cite><cite class="hatena-citation"></cite></p>
+
+<aside style="border:1px solid #d9c9a8;background:#fffaf1;border-radius:10px;padding:12px 16px;margin:22px 0"><p style="margin:0 0 4px;font-size:11px;color:#8a7a5c;letter-spacing:.08em">広告</p><p style="margin:0 0 6px;font-size:14px;font-weight:600">各地のラーメンはお取り寄せでも</p><p style="margin:0;font-size:14px"><a href="https://www.amazon.co.jp/s?k=%E3%83%A9%E3%83%BC%E3%83%A1%E3%83%B3%20%E3%81%8A%E5%8F%96%E3%82%8A%E5%AF%84%E3%81%9B&tag=udonyudetaro-22" target="_blank" rel="nofollow sponsored noopener">Amazonで『ラーメン お取り寄せ』を探す ↗</a></p></aside>
+
 <h2 id="他のエリアでもお湯割りラーメン"><span style="color: #dd830c;">他のエリアでもお湯割りラーメン！</span></h2>
 <h2 id="長野県">長野県</h2>
 <p><strong>多治見</strong>発祥の<strong>大石家</strong>だが、なぜだか<strong>長野県</strong>で大量発生しているらしい。</p>

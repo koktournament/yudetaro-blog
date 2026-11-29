@@ -82,6 +82,9 @@ msmaflink({"n":"サクセス薬用シャンプー 本体 380ml","b":"サクセ�
 <p>それでもすっかり治らず</p>
 <p>もういいやと諦めていました。</p>
 <p>20代の半ばぐらいですかね。諦めたの。</p>
+
+<aside style="border:1px solid #d9c9a8;background:#fffaf1;border-radius:10px;padding:12px 16px;margin:22px 0"><p style="margin:0 0 4px;font-size:11px;color:#8a7a5c;letter-spacing:.08em">広告</p><p style="margin:0 0 6px;font-size:14px;font-weight:600">合うシャンプーが見つかると早い</p><p style="margin:0;font-size:14px"><a href="https://www.amazon.co.jp/s?k=%E3%83%95%E3%82%B1%20%E3%82%B7%E3%83%A3%E3%83%B3%E3%83%97%E3%83%BC&tag=udonyudetaro-22" target="_blank" rel="nofollow sponsored noopener">Amazonで『フケ シャンプー』を探す ↗</a></p></aside>
+
 <h2 id="今更治ったフケ頭">今更治ったフケ頭</h2>
 <p>そして40を超えた今、うっかり治ったのです。</p>
 <p>別になおそうとしていなかったのに、完全に偶然です。</p>
