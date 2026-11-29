@@ -24,7 +24,7 @@ tocopen: true
 
 しかもこの区分自体、2022年10月に新しく作られたものだ。それまでグレーだった製品群を、届出の枠に入れるために制度を整えた。2010年から売っている老舗のベネクスは、最初の12年ほど医療機器ですらなかった。
 
-[![ベネクス スタンダードドライ+ 上下セット](https://images-na.ssl-images-amazon.com/images/P/B0CN8WK947.09.LZZZZZZZ.jpg)](https://www.amazon.co.jp/dp/B0CN8WK947?tag=udonyudetaro-22)
+[![ベネクス スタンダードドライ+ 上下セット](/images/recovery-venex.webp)](https://www.amazon.co.jp/dp/B0CN8WK947?tag=udonyudetaro-22)
 [ベネクス スタンダードドライ+ 上下セットをAmazonで見る](https://www.amazon.co.jp/dp/B0CN8WK947?tag=udonyudetaro-22)
 
 届出の範囲で書ける効能は「血行促進」「疲労の回復」「筋肉のこり改善」まで。厚生労働省は「むくみの改善」「代謝の促進」「冷え性の改善」は書けないと明示している。そしてCMが一番押している「睡眠の質」は、届出の効能にそもそも入っていない。
@@ -51,7 +51,7 @@ tocopen: true
 
 実際に買った人の声も見てみた。Yahoo!知恵袋で一番共感を集めた回答は「僕には何も変化は感じられませんでした。タンスの奥で眠っています」。BAKUNEを1か月着て睡眠スコアをスマートリングで測った人は、着た日と着ない日で平均スコアに差がなかったと書いている。肯定的なレビューでも、褒められているのは疲労回復ではなく着心地と肌ざわりのことが多い。つまり高いパジャマとしては悪くないが、回復はしていない、というのが実態に近い。
 
-[![BAKUNE Dry 上下セット（TENTIAL）](https://images-na.ssl-images-amazon.com/images/P/B0DZBKBCKL.09.LZZZZZZZ.jpg)](https://www.amazon.co.jp/dp/B0DZBKBCKL?tag=udonyudetaro-22)
+[![BAKUNE Dry 上下セット（TENTIAL）](https://m.media-amazon.com/images/I/71Dhnkwit0L._AC_SL500_.jpg)](https://www.amazon.co.jp/dp/B0DZBKBCKL?tag=udonyudetaro-22)
 [BAKUNE Dry 上下セット（TENTIAL）をAmazonで見る](https://www.amazon.co.jp/dp/B0DZBKBCKL?tag=udonyudetaro-22)
 
 ## 値段の話
@@ -60,7 +60,7 @@ tocopen: true
 
 同じ区分、同じ効能表示の枠組みの中で、BAKUNEの上下は24,860円、ベネクスの上下は36,300円、リライブシャツは1枚13,200円で、説明書上の耐用期間は1年だ。1年で寿命のシャツが1万3千円。
 
-[![リライブシャツ プレミアム](https://images-na.ssl-images-amazon.com/images/P/B0CHKJZPMD.09.LZZZZZZZ.jpg)](https://www.amazon.co.jp/dp/B0CHKJZPMD?tag=udonyudetaro-22)
+[![リライブシャツ プレミアム](/images/recovery-relive.webp)](https://www.amazon.co.jp/dp/B0CHKJZPMD?tag=udonyudetaro-22)
 [リライブシャツ プレミアムをAmazonで見る](https://www.amazon.co.jp/dp/B0CHKJZPMD?tag=udonyudetaro-22)
 
 この差額が何の値段かは明らかだろう。繊維の値段ではない。櫻井翔と出川哲朗の出演料と、テレビCMの放送料だ。
