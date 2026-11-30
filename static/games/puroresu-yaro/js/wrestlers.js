@@ -37,11 +37,11 @@ var PW_WRESTLERS = [
     stats:{ hp:78, sta:78, dur:78, pow:74, spd:72, stand:80, throw:62, ground:82, cha:70, brain:64 } },
   { name:'中野龍夫', promotion:'ufw',
     stats:{ hp:74, sta:76, dur:74, pow:72, spd:68, stand:78, throw:60, ground:76, cha:58, brain:62 } },
+  { name:'田村潔史', promotion:'ufw',
+    stats:{ hp:76, sta:84, dur:74, pow:68, spd:84, stand:86, throw:60, ground:84, cha:66, brain:70 } },
   // リングズ (rings)
   { name:'前田月明', promotion:'rings', ace:true, champion:true,
     stats:{ hp:86, sta:86, dur:86, pow:88, spd:80, stand:94, throw:82, ground:90, cha:92, brain:88 } },
-  { name:'田村潔史', promotion:'rings',
-    stats:{ hp:76, sta:84, dur:74, pow:68, spd:84, stand:86, throw:60, ground:84, cha:66, brain:70 } },
   { name:'山本義久', promotion:'rings',
     stats:{ hp:74, sta:80, dur:72, pow:66, spd:78, stand:80, throw:58, ground:80, cha:60, brain:64 } },
   { name:'ヴォルフ・ハン', promotion:'rings',

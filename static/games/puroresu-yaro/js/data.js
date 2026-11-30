@@ -154,6 +154,13 @@ var PW_TRAINING = {
   cha:    { name: 'マイクと魅せ方', gains: { cha: 5 }, desc: '入場、表情、客への煽り。人気の技術。' }
 };
 
+// 通常試合用の汎用対戦相手（固有名なし）。能力は lo〜hi の範囲で毎回生成され、
+// 団体のスタイルに合った能力に少し寄せる（engine.js の genericOpponent）。
+var PW_GENERIC_OPPONENTS = {
+  rookie:    { name: '無名の新人', lo: 35, hi: 55 },
+  foreigner: { name: '無名の外国人選手', lo: 45, hi: 65 }
+};
+
 // VT（異種格闘技）用の汎用対戦相手プール
 var PW_VT_OPPONENTS = [
   { name: 'グレイシー一族の柔術家', stats: { hp: 80, sta: 88, dur: 78, pow: 70, spd: 74, stand: 62, throw: 84, ground: 97, cha: 70, brain: 60 } },

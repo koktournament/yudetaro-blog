@@ -84,7 +84,9 @@ var rows = PW_STAT_KEYS.map(function (k) {
 var v = p.stats[k];
 return '<div class="stat-row"><span class="sname">' + PW_STAT_NAMES[k] + '</span><span class="bar"><i style="width:' + v + '%"></i></span><span class="sval">' + v + '</span>' + (atCap(k)? '<span class="cap-label">限界</span>': '') + '</div>';
 }).join('');
-return '<div class="stats-grid mt">' + rows + '</div>';
+var anyCap = PW_STAT_KEYS.some(atCap);
+return '<div class="stats-grid mt">' + rows + '</div>' +
+(anyCap? '<p class="dim">「限界」は才能の天井。ここから先も練習で伸びるが、伸び幅は半分になる。</p>': '');
 }
 function profileKvHTML() {
 var p = S.player, bg = PW_BACKGROUNDS[p.background];
@@ -180,7 +182,7 @@ return '<button onclick="PWUI.act({type:\'train\',menu:\'' + m + '\'})">' + esc(
 }).join('') + '</div>';
 }
 else if (ui.panel === 'feud') {
-var roster = PW_WRESTLERS.filter(function (w) { return w.promotion === S.promotionId;});
+var roster = PWEngine.rosterOf(S, S.promotionId);
 h += '<div class="panel-head">抗争相手を選ぶ</div><div class="actions stack">' +
 roster.map(function (w) { return '<button onclick="PWUI.act({type:\'feudStart\',target:\'' + esc(w.name) + '\'})">' + esc(w.name) + ' と抗争を始める</button>';}).join('') + '</div>';
 }
@@ -209,7 +211,7 @@ return '<div class="org-row"><div class="org-main"><div class="o-name" style="co
 
 // ---------- 検討ページ（団体詳細） ----------
 function rosterNamesHTML(pid) {
-var roster = PW_WRESTLERS.filter(function (w) { return w.promotion === pid;});
+var roster = PWEngine.rosterOf(S, pid);
 if (!roster.length) return '<span class="dim">所属選手データなし</span>';
 return roster.map(function (w) { return esc(w.name) + (w.ace? ' ★': '');}).join('、');
 }

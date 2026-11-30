@@ -31,6 +31,56 @@ eventsData().forEach(function (e) { if (e.kind === 'dissolve') { var a = absOf(e
 return map;
 }
 
+// ---------- NPC選手の移籍（時代イベントの moves を所属に実体化） ----------
+// events.js の各イベントに moves:[{name, to}] がある場合、その年月以降は所属が変わる。
+// state.npcMoves（名前→団体ID）に保持し、現在日付までの moves を時系列順に適用する。
+function syncNpcMoves(st) {
+var abs = absOf(st.date.y, st.date.m);
+if (st._movesAbs === abs && st.npcMoves) return;
+st._movesAbs = abs;
+var moves = [];
+eventsData().forEach(function (e) {
+if (e.moves) e.moves.forEach(function (mv) { moves.push({ abs: absOf(e.y, e.m), name: mv.name, to: mv.to }); });
+});
+moves.sort(function (a, b) { return a.abs - b.abs; });
+var map = {};
+moves.forEach(function (mv) { if (mv.abs <= abs) map[mv.name] = mv.to; });
+st.npcMoves = map;
+}
+function effPromo(st, w) {
+return (st.npcMoves && st.npcMoves[w.name]) || w.promotion;
+}
+function rosterOf(st, pid) {
+syncNpcMoves(st);
+return wrestlers().filter(function (w) { return effPromo(st, w) === pid; });
+}
+
+// ---------- 能力の成長（天井は「止まる壁」ではなく「伸びが半分になるライン」） ----------
+// amt>0 の成長を適用し、実際に増えた整数分を返す。
+// 天井未満の部分は通常通り、天井を超える部分は半分になる。端数は player.growthFrac に
+// 蓄積されるため、伸びが毎回0に潰れることはない。
+// バランス調整（v1.3）：半分のまま無制限に伸ばすと20年の蓄積で王座獲得率が100%に
+// 暴れたため、天井から離れるほど伸びがさらに鈍る減衰を入れた（天井際では半分、
+// 離れるにつれて逓減。それでも止まりはしない）。実測は報告書参照。
+var PW_OVER_CAP_SLOPE = 0.05;
+function growStat(st, k, amt) {
+var cur = st.player.stats[k];
+if (amt <= 0 || cur >= 99) return 0;
+var cap = (st.player.potential && st.player.potential[k] != null)? st.player.potential[k]: 99;
+var eff;
+if (cur >= cap) eff = amt / 2 / (1 + (cur - cap) / PW_OVER_CAP_SLOPE);
+else if (cur + amt <= cap) eff = amt;
+else eff = (cap - cur) + (amt - (cap - cur)) / 2;
+if (!st.player.growthFrac) st.player.growthFrac = {};
+var tot = (st.player.growthFrac[k] || 0) + eff;
+var whole = Math.floor(tot);
+st.player.growthFrac[k] = tot - whole;
+var nv = clamp(cur + whole, 5, 99);
+if (nv >= 99) st.player.growthFrac[k] = 0;
+st.player.stats[k] = nv;
+return nv - cur;
+}
+
 // ---------- 主人公生成 ----------
 function rollAchievement(bg) {
 var w = g.PW_ACH_WEIGHTS, total = 0, i;
@@ -56,7 +106,7 @@ if (height <= 167) { stats.pow -= 4; stats.spd += 3;}
 var genius = R() < 0.04;
 if (genius) { PW_STAT_KEYS.forEach(function (s) { stats[s] += 12;});}
 PW_STAT_KEYS.forEach(function (s) { stats[s] = clamp(Math.round(stats[s]), 5, 99);});
-// 素質の天井（潜在能力）。練習ではこの値を超えて伸びない。天才は天井も高い
+// 素質の天井（潜在能力）。この値を超えると伸びが半分になる（止まりはしない）。天才は天井も高い
 var potential = {};
 PW_STAT_KEYS.forEach(function (s) {
 potential[s] = genius? clamp(stats[s] + ri(30, 44), 78, 99): clamp(stats[s] + ri(8, 40), 42, 97);
@@ -74,9 +124,11 @@ wins: 0, losses: 0, draws: 0, matches: 0,
 titlesWon: 0, titleDefenses: 0, isChampion: false,
 vtWins: 0, vtLosses: 0, injuryCount: 0, injury: 0, // injury: 残り旬
 promMonths: {}, lastMatchAbs: -99, lastTitleAbs: -99, lastTransferAbs: -99, lastVtAbs: -99,
-fatigueUntilAbs: -1 // 疲労で練習できない最終月（abs）。-1は疲労なし
+fatigueUntilAbs: -1, // 疲労で練習できない最終月（abs）。-1は疲労なし
+growthFrac: {} // 天井超過分の半減成長の端数蓄積（能力key→0以上1未満）
 },
 promotionId: null, scout: null, failedTests: {}, mexicoOffered: false,
+npcMoves: {}, // NPC選手の所属上書き（名前→団体ID）。時代イベントの移籍を実体化する
 rookieStartAbs: 0, debutAbs: 0, mexicoStartAbs: 0,
 champions: {}, feud: null, mustTransfer: false, pendingSplit: null, pendingMonthly: null,
 pendingNomination: false, nominationCooldownAbs: -99,
@@ -184,6 +236,7 @@ if (st.player.injury > 0) st.player.injury--;
 }
 function monthRollover(st, out) {
 var abs = absOf(st.date.y, st.date.m);
+syncNpcMoves(st);
 // 所属月数の記録
 if (st.promotionId && (st.phase === 'rookie' || st.phase === 'active' || st.phase === 'mexico')) {
 st.player.promMonths[st.promotionId] = (st.player.promMonths[st.promotionId] || 0) + 1;
@@ -253,7 +306,7 @@ if (st.dissolved[pid]) return;
 var cur = st.champions[pid];
 if (!cur || cur === 'PLAYER') return;
 if (R() < 0.05) {
-var roster = wrestlers().filter(function (w) { return w.promotion === pid && w.name!== cur;});
+var roster = rosterOf(st, pid).filter(function (w) { return w.name!== cur; });
 if (roster.length) {
 var nxt = weightedWrestler(roster, PROMOS[pid].style);
 st.champions[pid] = nxt.name;
@@ -283,13 +336,56 @@ var x = R() * total;
 for (var i = 0; i < arr.length; i++) { x -= arr[i].c; if (x <= 0) return arr[i].w;}
 return arr[arr.length - 1].w;
 }
-var FINISHERS = {
-stand: ['エルボー・スマッシュ', 'ハイキック', '掌底ラッシュ', 'ラリアット'],
+// 決め技プール（団体のスタイル別 × 得意技術別）。U系はシュート寄りに絞り、
+// ラリアットやボディプレスのような派手なプロレス技は入れない。
+var FINISHERS_BY_STYLE = {
+oudou: {
+stand: ['エルボー・スマッシュ', 'ハイキック', '掌底ラッシュ', 'ラリアット', '延髄斬り'],
 throw: ['バックドロップ', 'パワーボム', '垂直落下式ブレーンバスター', 'ジャーマンスープレックス'],
-ground: ['腕ひしぎ十字固め', '三角絞め', 'アキレス腱固め', '裸絞め'],
+ground: ['腕ひしぎ十字固め', '脇固め', 'STF', '逆エビ固め'],
 pow: ['パワーボム', 'ランニングラリアット', 'ボディプレス'],
-spd: ['ドロップキック', 'ラ・ケブラーダ', 'スクールボーイ', '丸め込み']
+spd: ['ドロップキック', 'スクールボーイ', '丸め込み', '首固め']
+},
+ukei: {
+stand: ['掌底ラッシュ', 'ローキック', 'ミドルキック', '膝蹴り', 'ハイキック'],
+throw: ['巴投げ', '背負い投げ', 'スープレックス', 'タックル'],
+ground: ['腕ひしぎ十字固め', '三角絞め', 'アキレス腱固め', '裸絞め', 'ヒールホールド', '膝十字固め'],
+pow: ['タックル', 'パウンド', 'グラウンドの膝蹴り'],
+spd: ['タックル', 'ヒールホールド', '飛びつき腕ひしぎ十字固め']
+},
+death: {
+stand: ['エルボー・スマッシュ', 'ラリアット', 'イス攻撃', '有刺鉄線バット'],
+throw: ['バックドロップ', 'パワーボム', 'パイルドライバー'],
+ground: ['腕ひしぎ十字固め', 'キャメルクラッチ', 'コブラツイスト'],
+pow: ['ボディプレス', 'ランニングラリアット', 'パワーボム'],
+spd: ['ドロップキック', 'ミサイルキック', 'トペ・スイシーダ']
+},
+indie: {
+stand: ['エルボー・スマッシュ', 'ラリアット', 'ハイキック', 'チョップ連打'],
+throw: ['バックドロップ', 'ジャーマンスープレックス', 'パワーボム', 'フィッシャーマンズスープレックス'],
+ground: ['腕ひしぎ十字固め', 'エビ固め', '足四の字固め'],
+pow: ['パワーボム', 'ボディプレス', 'ラリアット'],
+spd: ['ドロップキック', '丸め込み', 'ラ・マヒストラル', 'トペ・アトミコ']
+},
+lucha: {
+stand: ['ドロップキック', 'エルボー・スマッシュ', 'チョップ連打'],
+throw: ['ウラカン・ラナ', 'タイガースープレックス', 'ジャーマンスープレックス'],
+ground: ['ラ・マヒストラル', 'ラ・カセータ', '腕ひしぎ十字固め'],
+pow: ['パワーボム', 'ボディプレス', 'ラリアット'],
+spd: ['トペ・スイシーダ', 'ラ・ケブラーダ', 'プランチャ', 'ウラカン・ラナ']
+},
+america: {
+stand: ['ラリアット', 'エルボー・スマッシュ', 'ビッグブーツ', 'パンチラッシュ'],
+throw: ['パワーボム', 'スープレックス', 'パイルドライバー', 'ボディスラム'],
+ground: ['シャープシューター', '足四の字固め', 'スリーパーホールド'],
+pow: ['パワーボム', 'ランニングラリアット', 'ボディプレス', 'チョークスラム'],
+spd: ['ドロップキック', '丸め込み', 'フライングボディアタック']
+}
 };
+function finisherPool(st, kind) {
+var style = kind === 'vt'? 'ukei': (PROMOS[st.promotionId] || {}).style;
+return FINISHERS_BY_STYLE[style] || FINISHERS_BY_STYLE.oudou;
+}
 function bestTech(stats) {
 var best = 'pow', bv = 0;
 ['stand', 'throw', 'ground', 'pow', 'spd'].forEach(function (k) { if (stats[k] > bv) { bv = stats[k]; best = k;}});
@@ -355,31 +451,60 @@ return 0;
 function qualityLabel(q) { return q >= 85? '名勝負': q >= 70? '好試合': q >= 50? '凡戦': '駄試合';}
 function matchLines(st, opp, kind, win, draw, quality, fanDelta, inj) {
 var L = [], me = st.player;
-var fin = pick(FINISHERS[bestTech(me.stats)]);
+var pool = finisherPool(st, kind);
+var fin = pick(pool[bestTech(me.stats)]);
+var opFin = pick(pool[bestTech(opp.stats)]);
 var kindName = { normal: '試合', title: '王座戦', feud: '抗争戦', vt: '異種格闘技戦', debut: 'デビュー戦', retirement: '引退試合'}[kind] || '試合';
 L.push('対 ' + opp.name);
 if (draw) L.push('時間切れ引き分け。決着はつかなかった。');
 else if (win) L.push(fin + 'で勝利！　' + (kind === 'vt'? '真剣勝負のリングで、プロレスラーの意地を見せた。': 'リングの上で、自分のプロレスを貫いた。'));
-else L.push('敗れた。' + opp.name + 'の壁は厚かった。');
+else L.push('敗れた。' + opp.name + 'の' + opFin + 'の前に沈んだ。');
 L.push('試合の出来：' + qualityLabel(quality) + '（' + quality + '）');
 if (fanDelta > 0) L.push('ファン +' + fanDelta + '（現在 ' + me.fans + '）');
 else if (fanDelta < 0) L.push('ファン ' + fanDelta + '（現在 ' + me.fans + '）');
 if (inj > 0) L.push('⚠ 試合で負傷した。全治約' + inj + 'ヶ月。欠場に入る。');
 return L;
 }
+// ---------- 汎用対戦相手（無名の新人／無名の外国人選手） ----------
+// 固有名を持たない相手の層。若いうちは格下・同格と当たって勝ちを拾える興行の形を作る。
+function genericOpponent(st, kindKey) {
+var conf = (g.PW_GENERIC_OPPONENTS || {})[kindKey] || { name: '無名の新人', lo: 35, hi: 55 };
+var style = (PROMOS[st.promotionId] || {}).style || 'oudou';
+var w = STYLE_WEIGHTS[style] || STYLE_WEIGHTS.oudou;
+var tilt = Object.keys(w).sort(function (a, b) { return w[b] - w[a]; }).slice(0, 2);
+var stats = {};
+PW_STAT_KEYS.forEach(function (k) { stats[k] = ri(conf.lo, conf.hi); });
+tilt.forEach(function (k) { stats[k] = clamp(stats[k] + ri(3, 7), 5, conf.hi + 5); });
+return { name: conf.name, generic: kindKey, stats: stats };
+}
+function genericChance(st, careerM) {
+var gp;
+if (careerM < 0) gp = 0.60;        // デビュー前（メキシコ修行中など）
+else if (careerM < 12) gp = 0.55;  // デビュー後1年
+else if (careerM < 36) gp = 0.35;  // 〜3年
+else if (careerM < 72) gp = 0.20;  // 〜6年
+else gp = 0.10;
+if (st.player.isChampion) gp *= 0.4;
+return gp;
+}
 function pickOpponent(st) {
 var pid = st.promotionId;
-var roster = wrestlers().filter(function (w) { return w.promotion === pid;});
+var roster = rosterOf(st, pid);
 if (st.feud) {
 var f = roster.filter(function (w) { return w.name === st.feud.target;});
 if (f.length) return f[0];
 }
+// キャリア序盤ほど汎用相手（無名の新人／無名の外国人選手）の比率が高い
+var careerM = st.debutAbs? (absOf(st.date.y, st.date.m) - st.debutAbs): -6;
+if (R() < genericChance(st, careerM)) {
+var rookieShare = careerM < 12? 0.7: 0.45;
+return genericOpponent(st, R() < rookieShare? 'rookie': 'foreigner');
+}
 // キャリア初期は格下中心
-var careerM = absOf(st.date.y, st.date.m) - st.debutAbs;
 var sorted = roster.slice().sort(function (a, b) { return composite(a.stats, PROMOS[pid].style) - composite(b.stats, PROMOS[pid].style);});
-var pool = careerM < 12 && sorted.length > 2? sorted.slice(0, Math.ceil(sorted.length * 0.6)): sorted;
+var pool = careerM >= 0 && careerM < 12 && sorted.length > 2? sorted.slice(0, Math.ceil(sorted.length * 0.6)): sorted;
 if (R() < 0.15) { // 他団体からの参戦
-var others = wrestlers().filter(function (w) { return PROMOS[w.promotion].region === 'domestic' && w.promotion!== pid;});
+var others = wrestlers().filter(function (w) { var ep = effPromo(st, w); return ep!== pid && PROMOS[ep] && PROMOS[ep].region === 'domestic'; });
 if (others.length) return pick(others);
 }
 return pick(pool);
@@ -389,8 +514,8 @@ return pick(pool);
 function doDebut(st, out) {
 st.phase = 'active';
 st.debutAbs = absOf(st.date.y, st.date.m);
-var roster = wrestlers().filter(function (w) { return w.promotion === st.promotionId &&!w.ace;});
-var opp = roster.length? pick(roster): wrestlers().filter(function (w) { return w.promotion === st.promotionId;})[0];
+var roster = rosterOf(st, st.promotionId).filter(function (w) { return!w.ace; });
+var opp = roster.length? pick(roster): rosterOf(st, st.promotionId)[0];
 var promo = PROMOS[st.promotionId];
 st.player.fans = Math.max(st.player.fans, promo.tier === 3? 120: promo.tier === 2? 60: 25);
 var res = resolveMatch(st, opp, 'debut');
@@ -423,7 +548,7 @@ if (r.style && PROMOS[st.promotionId] && PROMOS[st.promotionId].style!== r.style
 return true;
 }
 function senpaiName(st) {
-var roster = wrestlers().filter(function (w) { return w.promotion === st.promotionId;});
+var roster = rosterOf(st, st.promotionId);
 if (!roster.length) return '先輩';
 return pick(roster).name;
 }
@@ -442,10 +567,15 @@ notes.push(g.PW_STAT_NAMES[pk] + 'の才能の限界が引き上がった');
 }
 if (fx.stats) {
 for (var k in fx.stats) {
-var cur = st.player.stats[k], nv = clamp(cur + fx.stats[k], 5, 99);
-// 上昇分は才能の天井（潜在能力）を超えない。限界突破は potentialUp / potentialPlus の役目
-if (fx.stats[k] > 0 && st.player.potential && st.player.potential[k] != null) nv = Math.min(nv, Math.max(st.player.potential[k], cur));
-if (nv!== cur) { st.player.stats[k] = nv; notes.push(g.PW_STAT_NAMES[k] + (nv - cur > 0? '+': '') + (nv - cur));}
+var cur = st.player.stats[k];
+if (fx.stats[k] > 0) {
+// 上昇は練習と同じ規則：天井を超える分は半分になる（天井自体を上げるのは potentialUp / potentialPlus の役目）
+var dUp = growStat(st, k, fx.stats[k]);
+if (dUp > 0) notes.push(g.PW_STAT_NAMES[k] + '+' + dUp);
+} else {
+var nv = clamp(cur + fx.stats[k], 5, 99);
+if (nv!== cur) { st.player.stats[k] = nv; notes.push(g.PW_STAT_NAMES[k] + (nv - cur));}
+}
 }
 }
 if (fx.fans) {
@@ -548,10 +678,15 @@ for (var k in menu.gains) {
 var cur = st.player.stats[k];
 var dim = cur >= 85? 0.15: cur >= 75? 0.35: cur >= 65? 0.6: 1;
 var amt = Math.max(0, Math.round(menu.gains[k] * ageF * ctxF * genF * dim + (R() - 0.3)));
-if (amt > 0) { var cap = (st.player.potential && st.player.potential[k]) || 99; var nv = Math.min(clamp(cur + amt, 5, 99), cap); if (nv > cur) { st.player.stats[k] = nv; gained.push(g.PW_STAT_NAMES[k] + '+' + (nv - cur)); } if (st.player.potential && st.player.potential[k] != null && nv >= st.player.potential[k]) cappedNames.push(g.PW_STAT_NAMES[k]); }
+if (amt > 0) {
+var dTr = growStat(st, k, amt);
+if (dTr > 0) gained.push(g.PW_STAT_NAMES[k] + '+' + dTr);
+}
+// 天井（潜在能力）に達している能力は「伸びが半分」の域として知らせる
+if (st.player.potential && st.player.potential[k] != null && st.player.stats[k] >= st.player.potential[k]) cappedNames.push(g.PW_STAT_NAMES[k]);
 }
 var lines = [menu.name + 'に励んだ。' + (gained.length? '（' + gained.join('、') + '）': '（伸びは感じなかった）')];
-if (cappedNames.length) lines.push('（' + cappedNames.join('、') + 'は才能の限界に達した。練習ではもう伸びない）');
+if (cappedNames.length) lines.push('（' + cappedNames.join('、') + 'は才能の限界に達した。ここから先の伸びは半分になるが、諦めなければまだ伸びる）');
 if (R() < 0.008) { // 練習中の小怪我
 st.player.injury = Math.max(st.player.injury, ri(1, 2) * 3);
 st.player.injuryCount++;
@@ -563,6 +698,7 @@ return { lines: lines};
 // ---------- メインの行動処理 ----------
 function doAction(st, action) {
 var out = { lines: [], notices: []};
+syncNpcMoves(st);
 var abs = absOf(st.date.y, st.date.m);
 function consume() { advancePeriod(st, out);}
 switch (action.type) {
@@ -591,7 +727,7 @@ var kind = 'normal';
 if (st.feud) kind = 'feud';
 var wasChamp = st.player.isChampion;
 var defense = wasChamp && kind === 'normal' && R() < 0.15;
-if (defense) { var droster = wrestlers().filter(function (w) { return w.promotion === st.promotionId; }); if (droster.length) opp = weightedWrestler(droster, PROMOS[st.promotionId].style); }
+if (defense) { var droster = rosterOf(st, st.promotionId); if (droster.length) opp = weightedWrestler(droster, PROMOS[st.promotionId].style); }
 var res = resolveMatch(st, opp, kind);
 out.lines = res.lines;
 if (defense) {
@@ -705,7 +841,7 @@ st.champions[st.promotionId] = opp.name;
 st.player.isChampion = false;
 }
 function vacateTitle(st) {
-var roster = wrestlers().filter(function (w) { return w.promotion === st.promotionId;});
+var roster = rosterOf(st, st.promotionId);
 var ace = roster.filter(function (w) { return w.ace;})[0] || roster[0];
 if (ace) st.champions[st.promotionId] = ace.name;
 st.player.isChampion = false;
@@ -732,7 +868,7 @@ return { lines: ['指名を断った。控室の空気が、少し冷たくな�
 
 // ---------- 引退試合とその後 ----------
 function doRetirementMatch(st) {
-var roster = wrestlers().filter(function (w) { return w.promotion === st.promotionId;});
+var roster = rosterOf(st, st.promotionId);
 var opp = roster.filter(function (w) { return w.ace;})[0] || roster[0] ||
 { name: '若き挑戦者', stats: { hp: 70, sta: 70, dur: 70, pow: 70, spd: 70, stand: 70, throw: 70, ground: 70, cha: 70, brain: 70}};
 var res = resolveMatch(st, opp, 'retirement');
@@ -780,6 +916,7 @@ acceptScout: acceptScout, takeMexicoRoute: takeMexicoRoute, mexicoChoice: mexico
 doAction: doAction, handleSplit: handleSplit, refuseNomination: refuseNomination,
 resolveMonthlyChoice: resolveMonthlyChoice, potentialHints: potentialHints, isFatigued: isFatigued,
 doRetirementMatch: doRetirementMatch, pickAfterlife: pickAfterlife,
+rosterOf: rosterOf, effPromo: effPromo,
 playerAge: playerAge, composite: composite, dateStr: dateStr, dateStrM: dateStrM,
 setRng: function (fn) { R = fn;}
 };
