@@ -11,7 +11,7 @@ var S = null; // ゲーム状態
 var ui = { screen: 'title', bg: 'wrestling', view: 'main', panel: 'main',
   orgId: null, orgMode: 'entry', lines: [], notices: [], statChanges: {},
   dismissed: [], match: null, overlay: null, sceneArt: null, sceneOverride: null,
-  lastDateLabel: '', _scrollTop: false, _matchLines: null, _matchTitle: '試合'};
+  lastDateLabel: '', _scrollTop: false, _matchLines: null, _matchBeats: null, _matchTitle: '試合'};
 var app = document.getElementById('app');
 
 function esc(s) { return String(s == null? '': s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];});}
@@ -65,8 +65,10 @@ var h = '<header class="summary">' +
 (pr? '<span class="sum-org" style="color:' + pr.color + '">' + esc(pr.short) + '</span>': '') +
 (phaseName? '<span class="sum-phase">' + phaseName + '</span>': '') +
 '<span class="sum-fans">ファン <b>' + fans(p.fans) + '</b></span>' +
+'<span class="sum-hp">HP <b>' + PWEngine.hpNow(S) + '</b>/' + PWEngine.hpMax(S) + '</span>' +
 (p.isChampion? '<span class="badge gold">🏆 王者</span>': '') +
-(p.injury > 0? '<span class="badge">負傷・残り約' + Math.ceil(p.injury / 3) + 'ヶ月</span>': '') +
+(p.injury > 0? '<span class="badge">負傷・残り約' + Math.ceil(p.injury / 2) + 'ヶ月</span>': '') +
+(PWEngine.hpNow(S) < 10? '<span class="badge">HP不足・練習不可</span>': '') +
 (PWEngine.isFatigued(S)? '<span class="badge">疲労・練習不可</span>': '') +
 (S.feud? '<span class="badge">抗争中</span>': '') +
 '</header>';
@@ -86,7 +88,7 @@ return '<div class="stat-row"><span class="sname">' + PW_STAT_NAMES[k] + '</span
 }).join('');
 var anyCap = PW_STAT_KEYS.some(atCap);
 return '<div class="stats-grid mt">' + rows + '</div>' +
-(anyCap? '<p class="dim">「限界」は才能の天井。ここから先も練習で伸びるが、伸び幅は三分の一になる。天井+40が本当の限界で、そこから先は限界突破でしか超えられない。</p>': '');
+(anyCap? '<p class="dim">「限界」は才能の天井。ここから先も練習で伸びるが、伸び幅は三分の一になる。天井+40が本当の限界で、そこから先は限界突破でしか超えられない。ただしプロレス脳だけは例外で、天井から先は練習では伸びず、試合を重ねることでだけ伸びる。</p>': '');
 }
 function profileKvHTML() {
 var p = S.player, bg = PW_BACKGROUNDS[p.background];
@@ -95,6 +97,7 @@ return '<div class="kv">' +
 '<div><span>学生時代</span><span>' + esc(bg.name) + '</span></div>' +
 '<div><span>実績</span><span>' + esc(p.achLabel) + '</span></div>' +
 '<div><span>身長</span><span>' + p.height + 'cm</span></div>' +
+'<div><span>行動力HP</span><span>' + PWEngine.hpNow(S) + ' / ' + PWEngine.hpMax(S) + '（練習で-10、休養で+50）</span></div>' +
 (p.genius? '<div><span>素質</span><b style="color:var(--accent2)">★ 天才の片鱗がある</b></div>': '') +
 '</div>';
 }
@@ -115,7 +118,7 @@ return '<div class="kv">' +
 
 // ---------- 通知（情報系は場面の下にカード、判断系はポップアップへ） ----------
 function isDecision(n) {
-return!!(n.splitChoice || n.kind === 'nomination' || n.kind === 'mexicoChoice' || n.kind === 'monthlyChoice' || n.mustTransfer);
+return!!(n.splitChoice || n.kind === 'nomination' || n.kind === 'mexicoChoice' || n.kind === 'monthlyChoice' || n.kind === 'spotChoice' || n.mustTransfer);
 }
 function noticeCardHTML(n) {
 return '<div class="notice' + (n.kind === 'world'? ' world': '') + (n.kind === 'debut'? ' debut': '') + '"><div class="n-title">' + esc(n.title || 'ニュース') + '</div>' + esc(n.text || '') + '</div>';
@@ -176,9 +179,12 @@ return h;
 function panelHTML() {
 var h = '';
 if (ui.panel === 'train') {
-h += '<div class="panel-head">練習メニュー</div><div class="actions stack">' +
+var hpOk = PWEngine.hpNow(S) >= 10, fat = PWEngine.isFatigued(S);
+h += '<div class="panel-head">練習メニュー（HP-10／現在 ' + PWEngine.hpNow(S) + '）</div>' +
+(fat? '<p class="note-line">疲労が残っていて練習できない。休養しよう。</p>':!hpOk? '<p class="note-line">HP（行動力）が足りない。休養して回復しよう。</p>': '') +
+'<div class="actions stack">' +
 Object.keys(PW_TRAINING).map(function (m) {
-return '<button onclick="PWUI.act({type:\'train\',menu:\'' + m + '\'})">' + esc(PW_TRAINING[m].name) + '<span class="sub">' + esc(PW_TRAINING[m].desc) + '</span></button>';
+return '<button ' + ((!hpOk || fat)? 'disabled': '') + ' onclick="PWUI.act({type:\'train\',menu:\'' + m + '\'})">' + esc(PW_TRAINING[m].name) + '<span class="sub">' + esc(PW_TRAINING[m].desc) + '</span></button>';
 }).join('') + '</div>';
 }
 else if (ui.panel === 'feud') {
@@ -244,8 +250,9 @@ h += '<button class="primary big-btn mt" ' + (info &&!info.heightBlock? '': 'dis
 var okGate = transferOk(pid);
 h += '<div class="exam-sec"><h3>移籍の条件</h3>';
 if (S.dissolved[pid]) h += '<p><span class="fail">この団体は活動を停止している。</span></p>';
-else if (S.mustTransfer) h += '<p>所属を失ったため、実績を問わず移籍できる。</p>';
+else if (S.mustTransfer) h += '<p>所属を失ったため、実績を問わず移籍できる。<br>やむを得ない移籍のため、ファンは減らない。</p>';
 else h += '<p>目安：ファン <b>' + fans(pr.transferGate) + '</b>人（現在 ' + fans(S.player.fans) + '人）' + (pr.region === 'overseas' && S.player.titlesWon > 0? ' ／ 王座獲得経験あり（海外は実績で門が開く）': '') + '</p>' +
+'<p>自ら移籍すると、ファンの恨みで人気が減る。約 <b>' + fans(S.player.fans) + '</b>人 → 約 <b>' + fans(PWEngine.transferFanAfter(S)) + '</b>人（カリスマが高いほど減りは少ない）。</p>' +
 (okGate? '<p><span class="pass">移籍可能</span>。</p>': '<p><span class="fail">実績不足で今は移籍できない</span>。</p>');
 h += '</div>';
 h += '<button class="primary big-btn mt" ' + (okGate? '': 'disabled') + ' onclick="PWUI.act({type:\'transfer\',to:\'' + pid + '\'})">' + esc(pr.name) + 'へ移籍する</button>';
@@ -300,12 +307,16 @@ return '<h1 class="game-title" style="font-size:34px">主人公を作る</h1>' +
 }
 
 function viewEntry() {
-var h = '<header class="summary"><span class="sum-date">' + PWEngine.dateStr(S.date) + '</span><b>入門</b><span class="dim">どの団体の門を叩くか</span></header>';
+var h = '<header class="summary"><span class="sum-date">' + PWEngine.dateStr(S.date) + '</span><b>入門</b><span class="sum-hp">HP <b>' + PWEngine.hpNow(S) + '</b>/' + PWEngine.hpMax(S) + '</span><span class="dim">どの団体の門を叩くか</span></header>';
 if (ui.view === 'org') return h + examineHTML();
 h += sceneCardHTML(artp('training'), PWEngine.dateStr(S.date) + ' ― 自主トレの日々');
 h += infoNoticesHTML();
-h += '<div class="panel-head mt">自主トレ（1回で旬が進む）</div><div class="actions">' +
-Object.keys(PW_TRAINING).map(function (m) { return '<button onclick="PWUI.act({type:\'train\',menu:\'' + m + '\'})">' + esc(PW_TRAINING[m].name) + '</button>';}).join('') +
+var eHpOk = PWEngine.hpNow(S) >= 10;
+h += '<div class="panel-head mt">自主トレ（1回で期が進む／HP-10）</div>' +
+(eHpOk? '': '<p class="note-line">HP（行動力）が足りない。休養して回復しよう。</p>') +
+'<div class="actions">' +
+Object.keys(PW_TRAINING).map(function (m) { return '<button ' + (eHpOk? '': 'disabled') + ' onclick="PWUI.act({type:\'train\',menu:\'' + m + '\'})">' + esc(PW_TRAINING[m].name) + '</button>';}).join('') +
+'<button onclick="PWUI.act({type:\'rest\'})">休養する<span class="sub">HP+50回復</span></button>' +
 '</div><p class="note-line">落ちても諦めるな。鍛えてから叩き直せばいい。ただし時間は流れ、デビューは遅れる。</p>';
 h += '<div class="panel"><h2>若者の記録 <button class="mini-btn" onclick="PWUI.openStats()">能力を見る</button></h2>' + profileKvHTML() + '</div>';
 h += '<div class="panel-head">入門先を選ぶ</div>';
@@ -375,6 +386,12 @@ var ev = null;
 if (ev && ev.choices) return { type: 'monthly', ev: ev};
 return { type: 'monthlyRaw'};
 }
+if (S.pendingSpot) {
+var sev = null;
+(window.PW_SPOT_EVENTS || []).forEach(function (e) { if (e.id === S.pendingSpot.id) sev = e;});
+if (sev && sev.choices) return { type: 'spot', ev: sev};
+return { type: 'spotRaw'};
+}
 var splitN = findNotice(function (n) { return n.splitChoice;});
 if (splitN || S.pendingSplit) return { type: 'split', notice: splitN};
 var nomN = findNotice(function (n) { return n.kind === 'nomination';});
@@ -398,6 +415,14 @@ btns = pop.ev.choices.map(function (c, i) { return '<button class="' + (i === 0?
 title = '月末 ― ' + esc(S.pendingMonthly.title || '');
 text = esc(S.pendingMonthly.text || '');
 btns = '<button class="primary" onclick="PWUI.monthlyChoice(0)">進む</button>';
+} else if (pop.type === 'spot') {
+title = esc(pop.ev.title);
+text = esc(S.pendingSpot.text || pop.ev.text);
+btns = pop.ev.choices.map(function (c, i) { return '<button class="' + (i === 0? 'primary': '') + '" onclick="PWUI.spotChoice(' + i + ')">' + esc(c.label) + '</button>';}).join('');
+} else if (pop.type === 'spotRaw') {
+title = esc(S.pendingSpot.title || '');
+text = esc(S.pendingSpot.text || '');
+btns = '<button class="primary" onclick="PWUI.spotChoice(0)">進む</button>';
 } else if (pop.type === 'monthlyInfo') {
 title = esc(pop.notice.title || '月末');
 text = esc(pop.notice.text || '');
@@ -441,13 +466,15 @@ h += '<div class="overlay"><div class="overlay-inner">' +
 }
 if (ui.match) {
 var m = ui.match;
-var shown = m.lines.slice(0, m.idx + 1);
-var last = m.idx >= m.lines.length - 1;
+var shown = m.beats.slice(0, m.idx + 1);
+var last = m.idx >= m.beats.length - 1;
 h += '<div class="overlay match-ov"><div class="match-art"><img src="' + m.art + '" alt="" onerror="this.remove()"></div>' +
 '<div class="overlay-inner"><div class="match-title">' + esc(m.title) + '</div>' +
-'<div class="match-lines">' + shown.map(function (l, i) { return '<div class="mline' + (i === shown.length - 1? ' last': '') + '">' + esc(l) + '</div>';}).join('') + '</div>' +
-'<div class="match-progress">' + (m.idx + 1) + ' / ' + m.lines.length + '</div></div>' +
-'<div class="overlay-foot"><button class="primary big-btn" onclick="PWUI.matchNext()">' + (last? (S && S.phase === 'finished'? 'リングを降りる': '結果を受け取る'): '次へ') + '</button></div></div>';
+'<div class="match-lines">' + shown.map(function (b, i) { return '<div class="mline' + (i === shown.length - 1? ' last': '') + (b.shake && i === shown.length - 1? ' shake': '') + '">' + esc(b.t) + '</div>';}).join('') + '</div>' +
+'<div class="match-progress">' + (m.idx + 1) + ' / ' + m.beats.length + '</div></div>' +
+'<div class="overlay-foot"><div class="btn-row">' +
+(last? '': '<button onclick="PWUI.matchSkip()">⏩ 結果まで飛ばす</button>') +
+'<button class="primary" onclick="PWUI.matchNext()">' + (last? (S && S.phase === 'finished'? 'リングを降りる': '結果を受け取る'): '次へ') + '</button></div></div></div>';
 }
 var pop = currentPopup();
 if (pop) h += popupHTML(pop);
@@ -477,11 +504,13 @@ ui.panel = 'main'; ui.view = 'main';
 // デビュー戦の通知は実況モードで見せる
 var debut = null;
 ui.notices.forEach(function (n) { if (n.kind === 'debut') debut = n;});
-var mLines = null, mTitle = '試合';
-if (ui._matchLines) { mLines = ui._matchLines; mTitle = ui._matchTitle || '試合'; ui._matchLines = null;}
-else if (debut) { mLines = String(debut.text || '').split('\n'); mTitle = 'デビュー戦';}
+var mBeats = null, mTitle = '試合';
+if (ui._matchBeats) { mBeats = ui._matchBeats; mTitle = ui._matchTitle || '試合'; ui._matchBeats = null;}
+else if (ui._matchLines) { mBeats = ui._matchLines.map(function (t) { return { t: t, shake: false };}); mTitle = ui._matchTitle || '試合'; ui._matchLines = null;}
+else if (debut && debut.beats) { mBeats = debut.beats; mTitle = 'デビュー戦';}
+else if (debut) { mBeats = String(debut.text || '').split('\n').map(function (t) { return { t: t, shake: false };}); mTitle = 'デビュー戦';}
 ui.sceneArt = sceneFor();
-if (mLines && mLines.length) ui.match = { lines: mLines, idx: 0, art: ui.sceneArt, title: mTitle};
+if (mBeats && mBeats.length) ui.match = { beats: mBeats, idx: 0, art: ui.sceneArt, title: mTitle};
 ui.sceneOverride = null;
 save();
 ui._scrollTop = true;
@@ -490,16 +519,20 @@ render();
 function resetUiForGame() {
 ui.view = 'main'; ui.panel = 'main'; ui.orgId = null; ui.lines = []; ui.notices = [];
 ui.statChanges = {}; ui.dismissed = []; ui.match = null; ui.overlay = null;
-ui.sceneArt = null; ui.sceneOverride = null; ui._matchLines = null;
+ui.sceneArt = null; ui.sceneOverride = null; ui._matchLines = null; ui._matchBeats = null;
 }
 
 var PWUI = {
 newGame: function () { ui.screen = 'create'; ui.bg = 'wrestling'; resetUiForGame(); render();},
 continueGame: function () {
 S = loadSave();
-if (S) { // 旧セーブの新フィールド補完
+if (S) { // 旧セーブの新フィールド補完（v1.4：2期制・HP・スポットイベント）
 if (S.player.fatigueUntilAbs == null) S.player.fatigueUntilAbs = -1;
 if (S.pendingMonthly === undefined) S.pendingMonthly = null;
+if (S.date && S.date.t > 1) S.date.t = 1; // 中旬のある旧セーブは下旬に丸める
+if (S.player.hpNow == null) S.player.hpNow = S.player.stats.hp; // HPは満タンで補完
+if (S.firedSpot === undefined) S.firedSpot = {};
+if (S.pendingSpot === undefined) S.pendingSpot = null;
 }
 ui.screen = 'game'; resetUiForGame(); render();
 },
@@ -528,6 +561,12 @@ var r = PWEngine.resolveMonthlyChoice(S, i);
 ui.statChanges = diffStats(before);
 processResult(r);
 },
+spotChoice: function (i) {
+var before = snapStats();
+var r = PWEngine.resolveSpotChoice(S, i);
+ui.statChanges = diffStats(before);
+processResult(r);
+},
 panel: function (p) { ui.panel = p; ui.view = 'main'; ui.statChanges = {}; ui._scrollTop = true; render();},
 openOrg: function (pid, mode) { ui.orgId = pid; ui.orgMode = mode; ui.view = 'org'; ui._scrollTop = true; render();},
 orgBack: function () { ui.view = 'main'; if (ui.orgMode === 'transfer') ui.panel = 'transfer'; ui._scrollTop = true; render();},
@@ -543,7 +582,12 @@ render();
 matchNext: function () {
 if (!ui.match) return;
 ui.match.idx++;
-if (ui.match.idx >= ui.match.lines.length) { ui.match = null; ui._scrollTop = true;}
+if (ui.match.idx >= ui.match.beats.length) { ui.match = null; ui._scrollTop = true;}
+render();
+},
+matchSkip: function () {
+if (!ui.match) return;
+ui.match.idx = ui.match.beats.length - 1;
 render();
 },
 act: function (a) {
@@ -554,8 +598,8 @@ ui.statChanges = diffStats(before);
 if (a.type === 'vt' || a.type === 'vtAccept') ui.sceneOverride = artp('vt');
 if (a.type === 'title') ui.sceneOverride = artp('dome');
 if (r.lines && r.lines.some(function (l) { return l.indexOf('獲得した') >= 0;})) ui.sceneOverride = artp('belt');
-if (r.lines && r.lines.some(function (l) { return l.indexOf('対 ') === 0;})) {
-ui._matchLines = r.lines;
+if (r.beats && r.beats.length) {
+ui._matchBeats = r.beats;
 ui._matchTitle = a.type === 'title'? '王座戦': (a.type === 'vt' || a.type === 'vtAccept')? '異種格闘技戦': '試合';
 }
 processResult(r);
@@ -563,7 +607,7 @@ processResult(r);
 retireMatch: function () {
 var res = PWEngine.doRetirementMatch(S);
 ui.statChanges = {};
-ui._matchLines = res.lines; ui._matchTitle = '引退試合';
+ui._matchBeats = res.beats || null; ui._matchLines = res.beats? null: res.lines; ui._matchTitle = '引退試合';
 processResult(res);
 },
 wipe: function () {

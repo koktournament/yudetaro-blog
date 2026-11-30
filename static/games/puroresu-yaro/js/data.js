@@ -174,4 +174,4 @@ var PW_VT_OPPONENTS = [
 var PW_START = { y: 1995, m: 4 };
 var PW_END = { y: 2015, m: 3 };      // 現役20年で区切り
 var PW_RETIRE_CHOICE_FROM = { y: 2010, m: 4 }; // 15年目から引退を選べる
-var PW_PERIODS = ['上旬', '中旬', '下旬'];
+var PW_PERIODS = ['上旬', '下旬']; // v1.4：月2回行動（中旬を廃止）

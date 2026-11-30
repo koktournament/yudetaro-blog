@@ -21,7 +21,7 @@ var PW_FALLBACK_EVENTS = [
 ];
 
 function absOf(y, m) { return y * 12 + (m - 1);}
-function dateStr(d) { return d.y + '年' + d.m + '月' + g.PW_PERIODS[d.t];}
+function dateStr(d) { return d.y + '年' + d.m + '月' + (g.PW_PERIODS[d.t] || '下旬');}
 function dateStrM(d) { return d.y + '年' + d.m + '月';}
 
 // 解散済み団体マップ（eventsデータから構築）
@@ -72,19 +72,45 @@ var cur = st.player.stats[k];
 if (amt <= 0 || cur >= 99) return 0;
 var cap = (st.player.potential && st.player.potential[k] != null)? st.player.potential[k]: 99;
 var trueCap = trueCapOf(st, k);
-if (cur >= trueCap) return 0;
+// v1.4：プロレス脳は練習・通常成長では天井を超えられない（突破は試合のみ）
+var growCap = k === 'brain'? cap: trueCap;
+if (cur >= growCap) return 0;
 var eff;
-if (cur >= cap) eff = amt / 3;
+if (cur >= cap) eff = k === 'brain'? 0: amt / 3;
 else if (cur + amt <= cap) eff = amt;
-else eff = (cap - cur) + (amt - (cap - cur)) / 3;
+else eff = (cap - cur) + (k === 'brain'? 0: (amt - (cap - cur)) / 3);
 if (!st.player.growthFrac) st.player.growthFrac = {};
 var tot = (st.player.growthFrac[k] || 0) + eff;
 var whole = Math.floor(tot);
 st.player.growthFrac[k] = tot - whole;
-var nv = clamp(cur + whole, 5, trueCap);
-if (nv >= trueCap) st.player.growthFrac[k] = 0;
+var nv = clamp(cur + whole, 5, growCap);
+if (nv >= growCap) st.player.growthFrac[k] = 0;
 st.player.stats[k] = nv;
 return nv - cur;
+}
+// 試合によるプロレス脳の成長（天井を突破できる唯一の経路。天井+40は超えない）
+function growBrainByMatch(st) {
+var cur = st.player.stats.brain;
+var tc = trueCapOf(st, 'brain');
+if (cur >= tc) return 0;
+var d = Math.min(ri(1, 2), tc - cur);
+st.player.stats.brain = cur + d;
+return d;
+}
+
+// ---------- HP（行動力） ----------
+// 能力値 stats.hp とは別に、行動リソースとしての現在HPを player.hpNow に持つ。
+// 上限は能力値HPと同値。練習コスト10、休養で+50、試合はコスト0、月替わり回復なし。
+var PW_TRAIN_COST = 10, PW_REST_HEAL = 50;
+function hpMax(st) { return st.player.stats.hp;}
+function hpNow(st) {
+var v = st.player.hpNow;
+if (v == null) v = st.player.stats.hp; // 旧セーブは満タン扱い
+return clamp(v, 0, hpMax(st));
+}
+function ensureHp(st) {
+if (st.player.hpNow == null) st.player.hpNow = st.player.stats.hp;
+st.player.hpNow = clamp(st.player.hpNow, 0, hpMax(st));
 }
 
 // ---------- 主人公生成 ----------
@@ -131,9 +157,11 @@ titlesWon: 0, titleDefenses: 0, isChampion: false,
 vtWins: 0, vtLosses: 0, injuryCount: 0, injury: 0, // injury: 残り旬
 promMonths: {}, lastMatchAbs: -99, lastTitleAbs: -99, lastTransferAbs: -99, lastVtAbs: -99,
 fatigueUntilAbs: -1, // 疲労で練習できない最終月（abs）。-1は疲労なし
-growthFrac: {} // 天井超過分の半減成長の端数蓄積（能力key→0以上1未満）
+growthFrac: {}, // 天井超過分の半減成長の端数蓄積（能力key→0以上1未満）
+hpNow: stats.hp // 行動力としての現在HP（上限＝能力値HP）
 },
 promotionId: null, scout: null, failedTests: {}, mexicoOffered: false,
+firedSpot: {}, pendingSpot: null, // 団体独自スポットイベントの発生管理（v1.4）
 npcMoves: {}, // NPC選手の所属上書き（名前→団体ID）。時代イベントの移籍を実体化する
 rookieStartAbs: 0, debutAbs: 0, mexicoStartAbs: 0,
 champions: {}, feud: null, mustTransfer: false, pendingSplit: null, pendingMonthly: null,
@@ -232,7 +260,7 @@ if (st.history.length > 240) st.history.shift();
 }
 function advancePeriod(st, out) {
 st.date.t++;
-if (st.date.t > 2) {
+if (st.date.t > 1) { // v1.4：1ヶ月は上旬・下旬の2期（旧セーブの t=2 もここで月送りに丸める）
 st.date.t = 0; st.date.m++;
 if (st.date.m > 12) { st.date.m = 1; st.date.y++;}
 monthRollover(st, out);
@@ -255,6 +283,8 @@ if (e.y === st.date.y && e.m === st.date.m) fireEvent(st, e, out);
 npcTitleChanges(st);
 // 月末ランダムイベント（所属がある場合のみ）
 rollMonthlyEvent(st, out);
+// 団体独自スポットイベント／年表イベント（v1.4、月末とは別枠）
+rollSpotEvent(st, out);
 // ファンの自然減（試合から遠ざかると忘れられる）
 if (st.phase === 'active' && abs - st.player.lastMatchAbs >= 2 && st.player.fans > 0) {
 st.player.fans = Math.floor(st.player.fans * 0.97);
@@ -288,7 +318,11 @@ return 18 + Math.floor((absOf(st.date.y, st.date.m) - absOf(g.PW_START.y, g.PW_S
 }
 function fireEvent(st, e, out) {
 var mine = e.scope === st.promotionId;
-var notice = { kind: e.kind, scope: e.scope, title: e.title, text: e.text, mine: mine};
+// v1.4：所属団体向けの「反応」テキストがあればニュースに続けて出す（当事者感の補強）
+var dispText = e.text;
+if (mine && e.reaction) dispText += '\n' + e.reaction;
+if (e.reactionByOrg && st.promotionId && e.reactionByOrg[st.promotionId]) dispText += '\n' + e.reactionByOrg[st.promotionId];
+var notice = { kind: e.kind, scope: e.scope, title: e.title, text: dispText, mine: mine};
 if (e.kind === 'world') { st.gracieShock = true;}
 if (e.kind === 'dissolve') {
 st.dissolved[e.scope] = true;
@@ -438,8 +472,16 @@ st.player.fans = Math.max(0, st.player.fans + delta);
 st.player.peakFans = Math.max(st.player.peakFans, st.player.fans);
 // 怪我
 var inj = rollInjury(st, opp, kind, promo);
-var lines = matchLines(st, opp, kind, win, draw, quality, delta, inj);
-return { win: win, draw: draw, quality: quality, fanDelta: delta, injury: inj, lines: lines, opponent: opp.name};
+// v1.4：プロレス脳は試合を重ねると伸びる（天井突破は試合のみ。引退試合は対象外）
+var brainGain = kind === 'retirement'? 0: growBrainByMatch(st);
+var beats = matchBeats(st, opp, kind, win, draw, quality);
+beats.push({ t: '試合の出来：' + qualityLabel(quality) + '（' + quality + '）', shake: false });
+if (delta > 0) beats.push({ t: 'ファン +' + delta + '（現在 ' + st.player.fans + '）', shake: false });
+else if (delta < 0) beats.push({ t: 'ファン ' + delta + '（現在 ' + st.player.fans + '）', shake: false });
+if (brainGain > 0) beats.push({ t: '試合の経験が、プロレス脳を磨いた。（プロレス脳 +' + brainGain + '）', shake: false });
+if (inj > 0) beats.push({ t: '⚠ 試合で負傷した。全治約' + inj + 'ヶ月。欠場に入る。', shake: false });
+var lines = beats.map(function (b) { return b.t; });
+return { win: win, draw: draw, quality: quality, fanDelta: delta, injury: inj, lines: lines, beats: beats, brainGain: brainGain, opponent: opp.name};
 }
 function rollInjury(st, opp, kind, promo) {
 var baseP = { oudou:.02, ukei:.03, death:.08, indie:.025, lucha:.03, america:.025}[promo.style] ||.025;
@@ -448,28 +490,88 @@ baseP += (opp.stats.pow - st.player.stats.dur) / 800;
 if (R() < Math.max(0.01, baseP)) {
 var table = [1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 5, 6];
 var months = pick(table); // 最大半年
-st.player.injury = months * 3;
+st.player.injury = months * 2; // v1.4：怪我の単位は期（月2期）
 st.player.injuryCount++;
 return months;
 }
 return 0;
 }
 function qualityLabel(q) { return q >= 85? '名勝負': q >= 70? '好試合': q >= 50? '凡戦': '駄試合';}
-function matchLines(st, opp, kind, win, draw, quality, fanDelta, inj) {
-var L = [], me = st.player;
+// ---------- 試合の攻防実況（v1.4） ----------
+// 結果一行ではなく、攻防の流れを複数行で生成する。各行は { t:本文, shake:揺れ演出 }。
+// 長さは試合の質（quality）に連動する。型文は3系統：シュート（U系・VT）／デスマッチ／通常。
+function matchBeats(st, opp, kind, win, draw, quality) {
+var me = st.player, my = me.name, op = opp.name;
+var style = kind === 'vt'? 'ukei': (PROMOS[st.promotionId] || {}).style;
+var fam = kind === 'vt' || style === 'ukei'? 'shoot': style === 'death'? 'death': 'std';
 var pool = finisherPool(st, kind);
 var fin = pick(pool[bestTech(me.stats)]);
 var opFin = pick(pool[bestTech(opp.stats)]);
-var kindName = { normal: '試合', title: '王座戦', feud: '抗争戦', vt: '異種格闘技戦', debut: 'デビュー戦', retirement: '引退試合'}[kind] || '試合';
-L.push('対 ' + opp.name);
-if (draw) L.push('時間切れ引き分け。決着はつかなかった。');
-else if (win) L.push(fin + 'で勝利！　' + (kind === 'vt'? '真剣勝負のリングで、プロレスラーの意地を見せた。': 'リングの上で、自分のプロレスを貫いた。'));
-else L.push('敗れた。' + opp.name + 'の' + opFin + 'の前に沈んだ。');
-L.push('試合の出来：' + qualityLabel(quality) + '（' + quality + '）');
-if (fanDelta > 0) L.push('ファン +' + fanDelta + '（現在 ' + me.fans + '）');
-else if (fanDelta < 0) L.push('ファン ' + fanDelta + '（現在 ' + me.fans + '）');
-if (inj > 0) L.push('⚠ 試合で負傷した。全治約' + inj + 'ヶ月。欠場に入る。');
-return L;
+function mv() { return pick(pool[pick(['stand', 'throw', 'ground', 'pow', 'spd'])]); }
+var B = [];
+B.push({ t: '対 ' + op, shake: false });
+// 導入
+if (fam === 'shoot') B.push({ t: pick([
+'ゴング。両者、低い姿勢のまま距離を測る。張り詰めた沈黙が、アリーナを支配した。',
+'ゴングと同時に、静かな火花が散った。派手な動きはない。だが一瞬の油断が命取りになる。',
+'向き合った瞬間、空気が変わった。触れれば関節、離れれば打撃。神経の削り合いが始まる。']), shake: false });
+else if (fam === 'death') B.push({ t: pick([
+'ゴング。だが、戦いはリングの中だけでは終わらない。観客の悲鳴と歓声が、最初から交じり合っていた。',
+'ゴングと同時に場外の気配。イス、有刺鉄線、そして客席――全部が凶器になる場所で、試合が始まった。']), shake: false });
+else B.push({ t: pick([
+'ゴング！　リングの中央で睨み合い、様子見の探り合いが始まった。',
+'ゴング。ロックアップから力比べ。客席が、静かに熱を持ち始める。',
+'ゴング！　先に仕掛けたのはどちらか――会場の視線がリングに集まった。']), shake: false });
+// 攻防の往復（本数＝質に連動）
+var nEx = quality >= 85? 5: quality >= 70? 4: quality >= 50? 3: 2;
+var myTurn = R() < 0.5;
+for (var i = 0; i < nEx; i++) {
+var mine = (i % 2 === 0) === myTurn;
+if (fam === 'shoot') {
+B.push({ t: mine? pick([
+op + 'のタックルをスプロールで切った' + my + '。すかさずバックを狙うが、' + op + 'も体を入れ替える。',
+my + 'の' + mv() + 'が入った。' + op + 'の動きが、一瞬止まった。',
+'グラウンドの攻防。' + my + 'が' + mv() + 'を狙うが、' + op + 'は冷静にエスケープした。',
+my + 'の打撃が' + op + 'の顔面をかすめた。距離の支配権が、少しずつ動き始める。']):
+pick([
+op + 'の' + mv() + 'が深く入った。' + my + 'はロープに手を伸ばし、間一髪でブレイクに持ち込んだ。',
+'組み際の攻防で' + op + 'が上を取った。' + my + 'は下から関節を狙い、辛うじて凌ぐ。',
+op + 'のプレッシャーが増していく。' + my + 'は受けに回りながら、カウンターの隙を窺った。',
+op + 'の' + mv() + '。会場がどよめいた。だが' + my + 'は、まだ目が死んでいない。']), shake: false });
+} else if (fam === 'death') {
+B.push({ t: mine? pick([
+my + 'の' + mv() + '！　有刺鉄線が軋む音が、会場に響いた。',
+'場外で' + my + 'がイスを掴んだ。振り下ろす一撃に、客席から悲鳴が上がる。',
+my + 'が' + op + 'を場外に投げ落とした。コンクリートの床に、重い音がした。']):
+pick([
+op + 'の' + mv() + '！　' + my + 'の体が、有刺鉄線に沈んだ。',
+op + 'が凶器を手にした。' + my + 'は間一髪でかわしたが、額から血が流れている。',
+'場外の攻防で' + op + 'が主導権を握った。' + my + 'は鉄柵に叩きつけられ、うずくまった。']), shake: i === nEx - 1 });
+} else {
+B.push({ t: mine? pick([
+my + 'の' + mv() + '！　' + op + 'が大きくよろけた。客席が沸く。',
+'攻める' + my + '。' + mv() + 'の連打で、' + op + 'をロープ際まで追い込んだ。',
+my + 'が流れを掴んだ。' + op + 'の攻めを読み切り、' + mv() + 'で切り返した。']):
+pick([
+op + 'の' + mv() + '！　' + my + 'はカウント2で何とか返した。',
+op + 'の攻めが止まらない。' + my + 'は防戦一方で、ロープに縋る場面が増えていく。',
+'流れは' + op + '。' + mv() + 'を浴びた' + my + 'が、膝をついた。会場にざわめきが広がる。']), shake: false });
+}
+}
+// 終盤の山場（ニアフォール／極め際）
+if (!draw) {
+if (win) B.push({ t: fam === 'shoot'?
+op + 'の' + opFin + 'が極まりかけた――だが' + my + 'は最後の力で体を捻り、エスケープした。流れが、決定的に変わった。':
+op + 'の' + opFin + '！　カウント……2！　' + my + '、間一髪で肩を上げた。会場が爆発した。', shake: true });
+else B.push({ t: fam === 'shoot'?
+my + 'の' + fin + 'が入ったかに見えた。だが' + op + 'は紙一重で外し、カウンターの体勢に入った。':
+my + 'の' + fin + '！　カウント……2！　' + op + 'が跳ね返した。あと一歩が、届かない。', shake: true });
+}
+// 決着
+if (draw) B.push({ t: '時間切れのゴング。決着はつかなかった。だが、両者の意地は客席に届いていた。', shake: false });
+else if (win) B.push({ t: fin + 'で勝利！　' + (kind === 'vt'? '真剣勝負のリングで、プロレスラーの意地を見せた。': 'リングの上で、自分のプロレスを貫いた。'), shake: true });
+else B.push({ t: '敗れた。' + op + 'の' + opFin + 'の前に沈んだ。', shake: true });
+return B;
 }
 // ---------- 汎用対戦相手（無名の新人／無名の外国人選手） ----------
 // 固有名を持たない相手の層。若いうちは格下・同格と当たって勝ちを拾える興行の形を作る。
@@ -525,7 +627,7 @@ var opp = roster.length? pick(roster): rosterOf(st, st.promotionId)[0];
 var promo = PROMOS[st.promotionId];
 st.player.fans = Math.max(st.player.fans, promo.tier === 3? 120: promo.tier === 2? 60: 25);
 var res = resolveMatch(st, opp, 'debut');
-out.notices.push({ kind: 'debut', title: 'デビュー戦', text: res.lines.join('\n')});
+out.notices.push({ kind: 'debut', title: 'デビュー戦', text: res.lines.join('\n'), beats: res.beats });
 pushHistory(st, promo.name + 'でデビュー。対 ' + opp.name + '、' + (res.win? '勝利': res.draw? '引き分け': '敗北') + '。');
 }
 
@@ -594,12 +696,13 @@ st.player.injury = Math.max(0, st.player.injury - fx.heal);
 notes.push('怪我が回復した');
 }
 if (fx.injury) {
-st.player.injury = Math.max(st.player.injury, fx.injury * 3);
+st.player.injury = Math.max(st.player.injury, fx.injury * 2); // v1.4：期単位
 st.player.injuryCount++;
 notes.push('全治約' + fx.injury + 'ヶ月の怪我');
 }
 if (fx.potentialUp) {
-var cand = PW_STAT_KEYS.filter(function (s) { return (st.player.potential && st.player.potential[s] || 99) < 99;});
+// v1.4：プロレス脳の天井はイベントでも動かさない（突破は試合のみ、Cの規則）
+var cand = PW_STAT_KEYS.filter(function (s) { return s!== 'brain' && (st.player.potential && st.player.potential[s] || 99) < 99;});
 if (cand.length) {
 var s2 = pick(cand), amt = ri(4, 8);
 st.player.potential[s2] = Math.min(99, st.player.potential[s2] + amt);
@@ -653,6 +756,65 @@ if (res.notes.length) lines.push('（' + res.notes.join('、') + '）');
 pushHistory(st, '【月末】' + ev.title + ' ― ' + c.label + 'を選んだ。');
 return { lines: lines};
 }
+
+// ---------- 団体独自スポットイベント／年表イベント（v1.4） ----------
+// 月末プールとは別枠。所属・在籍期間・ファン数・日付（年表）で条件が付く。
+// 各キャリアで一度だけ発生する（st.firedSpot で管理）。
+function spotEventsData() { return g.PW_SPOT_EVENTS || [];}
+function spotReqOk(st, e) {
+if (!st.promotionId || e.org!== st.promotionId) return false;
+if (st.firedSpot && st.firedSpot[e.id]) return false;
+var r = e.req || {};
+var ph = r.phase || 'active';
+if (ph!== 'any' && st.phase!== ph) {
+if (!(st.phase === 'mexico' && ph === 'active')) return false; // メキシコ修行中はCLML所属として扱う
+}
+if (r.minMonths && (st.player.promMonths[st.promotionId] || 0) < r.minMonths) return false;
+if (r.minFans && st.player.fans < r.minFans) return false;
+if (r.at) { var a = absOf(st.date.y, st.date.m), ta = absOf(r.at.y, r.at.m); if (a < ta || a > ta + 1) return false;}
+return true;
+}
+function rollSpotEvent(st, out) {
+if (!st.promotionId || st.pendingSpot || st.pendingMonthly) return;
+if (st.phase!== 'rookie' && st.phase!== 'active' && st.phase!== 'mexico') return;
+if (!st.firedSpot) st.firedSpot = {};
+var pool = spotEventsData().filter(function (e) { return spotReqOk(st, e);});
+if (!pool.length) return;
+var timed = pool.filter(function (e) { return e.req && e.req.at;});
+var ev = null;
+if (timed.length) ev = timed[0]; // 年表イベントは時期が来たら確実に発生
+else if (R() < 0.45) ev = pick(pool);
+if (!ev) return;
+st.firedSpot[ev.id] = true;
+var text = fillSenpai(st, ev.text);
+if (ev.choices) {
+st.pendingSpot = { id: ev.id, title: ev.title, text: text };
+out.notices.push({ kind: 'spotChoice', title: ev.title, text: text,
+choices: ev.choices.map(function (c) { return c.label;})});
+return;
+}
+var res = applyMonthlyFx(st, ev.fx);
+var body = text;
+if (res.fatigueHit) body += '\nだが、体は悲鳴を上げていた。翌月は疲労が抜けず、練習ができない。';
+if (res.notes.length) body += '\n（' + res.notes.join('、') + '）';
+out.notices.push({ kind: 'spot', title: ev.title, text: body });
+pushHistory(st, '【' + ev.title + '】' + (res.notes.length? '（' + res.notes.join('、') + '）': ''));
+}
+function resolveSpotChoice(st, idx) {
+var pend = st.pendingSpot;
+if (!pend) return { lines: []};
+st.pendingSpot = null;
+var ev = null;
+spotEventsData().forEach(function (e) { if (e.id === pend.id) ev = e;});
+if (!ev ||!ev.choices ||!ev.choices[idx]) return { lines: []};
+var c = ev.choices[idx];
+var res = applyMonthlyFx(st, c.fx);
+var lines = [fillSenpai(st, c.text)];
+if (res.fatigueHit) lines.push('だが、体は悲鳴を上げていた。翌月は疲労が抜けず、練習ができない。');
+if (res.notes.length) lines.push('（' + res.notes.join('、') + '）');
+pushHistory(st, '【' + ev.title + '】' + c.label + 'を選んだ。');
+return { lines: lines};
+}
 // 潜在能力のヒント（数値は出さず、方向だけを文章化する）
 var PW_POTENTIAL_PHRASES = {
 hp: '体そのものが頑丈そうだ', sta: 'スタミナには底力がありそうだ', dur: '打たれ強さは本物になりそうだ',
@@ -679,7 +841,7 @@ var age = playerAge(st);
 var ageF = age <= 25? 1.2: age <= 30? 1.0: age <= 34? 0.7: 0.4;
 var ctxF = st.phase === 'rookie'? 1.3: st.phase === 'entry'? 0.9: 1.0;
 var genF = st.player.genius? 1.6: 1.0;
-var gained = [], cappedNames = [], wallNames = [];
+var gained = [], cappedNames = [], wallNames = [], brainCap = false;
 for (var k in menu.gains) {
 var cur = st.player.stats[k];
 var dim = cur >= 85? 0.15: cur >= 75? 0.35: cur >= 65? 0.6: 1;
@@ -689,40 +851,58 @@ var dTr = growStat(st, k, amt);
 if (dTr > 0) gained.push(g.PW_STAT_NAMES[k] + '+' + dTr);
 }
 // 天井（潜在能力）に達している能力は「伸びが三分の一」の域として知らせる。
-// 本当の限界（天井+40）に達した能力は「壁」として別に知らせる
-if (st.player.stats[k] >= trueCapOf(st, k)) wallNames.push(g.PW_STAT_NAMES[k]);
+// 本当の限界（天井+40）に達した能力は「壁」として別に知らせる。
+// プロレス脳だけは例外：天井から先は練習では伸びない（試合でのみ突破できる）
+if (k === 'brain' && st.player.potential && st.player.potential[k] != null && st.player.stats[k] >= st.player.potential[k]) brainCap = true;
+else if (st.player.stats[k] >= trueCapOf(st, k)) wallNames.push(g.PW_STAT_NAMES[k]);
 else if (st.player.potential && st.player.potential[k] != null && st.player.stats[k] >= st.player.potential[k]) cappedNames.push(g.PW_STAT_NAMES[k]);
 }
 var lines = [menu.name + 'に励んだ。' + (gained.length? '（' + gained.join('、') + '）': '（伸びは感じなかった）')];
 if (cappedNames.length) lines.push('（' + cappedNames.join('、') + 'は才能の限界に達した。ここから先の伸びは三分の一になるが、諦めなければまだ伸びる）');
+if (brainCap) lines.push('（プロレス脳は才能の限界に達した。練習ではもう伸びない。この先は、リングに上がって試合を重ねることでしか開けない）');
 if (wallNames.length) lines.push('（' + wallNames.join('、') + 'は努力だけでは超えられない壁に達した。限界突破の機会を待つしかない）');
 if (R() < 0.008) { // 練習中の小怪我
-st.player.injury = Math.max(st.player.injury, ri(1, 2) * 3);
+st.player.injury = Math.max(st.player.injury, ri(1, 2) * 2);
 st.player.injuryCount++;
-lines.push('⚠ 練習中に痛めた。全治約' + Math.ceil(st.player.injury / 3) + 'ヶ月。');
+lines.push('⚠ 練習中に痛めた。全治約' + Math.ceil(st.player.injury / 2) + 'ヶ月。');
 }
 return { lines: lines};
 }
+
+// ---------- 移籍のファン減（v1.4） ----------
+// 自発的移籍ではファンが50%減る。ただしカリスマが高いほど減りは少ない。
+// 減少率 = 50% × (1 − カリスマ/250)。カリスマ50で40%減、99で約30%減。
+// 団体解散・分裂による必須移籍（mustTransfer）では減らない。
+function transferLossRate(st) { return 0.5 * (1 - st.player.stats.cha / 250);}
+function transferFanAfter(st) { return Math.floor(st.player.fans * (1 - transferLossRate(st))); }
 
 // ---------- メインの行動処理 ----------
 function doAction(st, action) {
 var out = { lines: [], notices: []};
 syncNpcMoves(st);
+ensureHp(st);
 var abs = absOf(st.date.y, st.date.m);
 function consume() { advancePeriod(st, out);}
 switch (action.type) {
 case 'train': {
 if (isFatigued(st)) { out.lines = ['体に疲労が残っていて、練習ができない。休養するか、試合で体を動かすしかない。']; break;}
+if (hpNow(st) < PW_TRAIN_COST) { out.lines = ['HP（行動力）が足りない。これ以上は体が持たない。休養して回復するしかない。（HP ' + hpNow(st) + '／練習には' + PW_TRAIN_COST + '必要）']; break;}
 var t = applyTraining(st, action.menu, out);
+st.player.hpNow = hpNow(st) - PW_TRAIN_COST;
 out.lines = t.lines; consume(); break;
 }
 case 'rest': {
-out.lines = ['体を休めた。コンディションを整える。'];
+var before = hpNow(st);
+st.player.hpNow = Math.min(hpMax(st), before + PW_REST_HEAL);
+var healed = st.player.hpNow - before;
+out.lines = ['体を休めた。コンディションを整える。' + (healed > 0? '（HP +' + healed + ' → ' + st.player.hpNow + '）': '（HPは満タンだ）')];
 consume(); break;
 }
 case 'rehab': {
+if (hpNow(st) < PW_TRAIN_COST) { out.lines = ['HP（行動力）が足りない。リハビリも体力仕事だ。安静にして回復を待とう。（HP ' + hpNow(st) + '）']; break;}
 if (st.player.injury > 0 && R() < 0.25) st.player.injury = Math.max(0, st.player.injury - 1);
 var t2 = applyTraining(st, 'dur', out);
+st.player.hpNow = hpNow(st) - PW_TRAIN_COST;
 out.lines = ['リハビリに励んだ。' + t2.lines[0]];
 consume(); break;
 }
@@ -738,7 +918,7 @@ var wasChamp = st.player.isChampion;
 var defense = wasChamp && kind === 'normal' && R() < 0.15;
 if (defense) { var droster = rosterOf(st, st.promotionId); if (droster.length) opp = weightedWrestler(droster, PROMOS[st.promotionId].style); }
 var res = resolveMatch(st, opp, kind);
-out.lines = res.lines;
+out.lines = res.lines; out.beats = res.beats;
 if (defense) {
 out.lines.splice(1, 0, '（王座防衛戦）');
 if (res.win) { st.player.titleDefenses++; out.lines.push('王座を防衛した！（防衛' + st.player.titleDefenses + '回）');}
@@ -766,7 +946,7 @@ var champ = wrestlers().filter(function (w) { return w.name === champName;})[0];
 if (!champ) { out.lines = ['王者が不在だ。']; break;}
 st.player.lastTitleAbs = abs;
 var r2 = resolveMatch(st, champ, 'title');
-out.lines = r2.lines;
+out.lines = r2.lines; out.beats = r2.beats;
 if (r2.win) {
 st.champions[st.promotionId] = 'PLAYER';
 st.player.isChampion = true; st.player.titlesWon++;
@@ -796,7 +976,7 @@ var scaled = { name: vopp.name, stats: {}};
 var yrBoost = clamp((st.date.y - 1997) * 1.5, 0, 12);
 for (var k2 in vopp.stats) scaled.stats[k2] = clamp(Math.round(vopp.stats[k2] + yrBoost), 5, 99);
 var r3 = resolveMatch(st, scaled, 'vt');
-out.lines = r3.lines;
+out.lines = r3.lines; out.beats = r3.beats;
 if (r3.win) { st.player.vtWins++; pushHistory(st, '異種格闘技戦で ' + vopp.name + ' に勝利。');}
 else { st.player.vtLosses++; pushHistory(st, '異種格闘技戦で ' + vopp.name + ' に敗北。');}
 consume(); break;
@@ -809,6 +989,7 @@ var saveAbs = st.player.lastVtAbs; st.player.lastVtAbs = -99;
 var rr = doAction(st, { type: 'vt'});
 st.player.lastVtAbs = Math.max(saveAbs, st.player.lastVtAbs);
 out.lines = out.lines.concat(rr.lines); out.notices = out.notices.concat(rr.notices);
+if (rr.beats) out.beats = rr.beats;
 break;
 }
 case 'transfer': {
@@ -827,7 +1008,11 @@ if (st.player.isChampion) { vacateTitle(st); out.lines.push('王座を返上し�
 var from = PROMOS[st.promotionId];
 st.promotionId = action.to;
 st.player.lastTransferAbs = abs;
-st.player.fans = Math.floor(st.player.fans * 0.85);
+if (!waived) { // 自発的移籍はファンの恨みを買う（必須移籍は減らない）
+var fansBefore = st.player.fans;
+st.player.fans = transferFanAfter(st);
+if (st.player.fans < fansBefore) out.lines.push('移籍への反発で、ファンが離れた。（ファン ' + fansBefore + ' → ' + st.player.fans + '）');
+}
 st.mustTransfer = false;
 out.lines.push((from? from.name + 'を離れ、': '') + dest.name + 'へ移籍した。新しい空気、新しい評価軸が待っている。');
 pushHistory(st, dest.name + 'へ移籍。');
@@ -923,7 +1108,9 @@ var PWEngine = {
 createPlayer: createPlayer, testInfo: testInfo, attemptTest: attemptTest,
 acceptScout: acceptScout, takeMexicoRoute: takeMexicoRoute, mexicoChoice: mexicoChoice,
 doAction: doAction, handleSplit: handleSplit, refuseNomination: refuseNomination,
-resolveMonthlyChoice: resolveMonthlyChoice, potentialHints: potentialHints, isFatigued: isFatigued,
+resolveMonthlyChoice: resolveMonthlyChoice, resolveSpotChoice: resolveSpotChoice,
+potentialHints: potentialHints, isFatigued: isFatigued,
+hpNow: hpNow, hpMax: hpMax, transferFanAfter: transferFanAfter, transferLossRate: transferLossRate,
 doRetirementMatch: doRetirementMatch, pickAfterlife: pickAfterlife,
 rosterOf: rosterOf, effPromo: effPromo,
 playerAge: playerAge, composite: composite, dateStr: dateStr, dateStrM: dateStrM,

@@ -212,7 +212,23 @@ details summary { cursor: pointer; color: var(--accent2); font-size: 14px; }
 .match-title { font-size: 20px; font-weight: 900; color: var(--accent2); letter-spacing: .06em; margin-bottom: 14px; }
 .match-lines .mline { font-size: 16.5px; line-height: 1.8; margin-bottom: 12px; opacity: .5; white-space: pre-wrap; }
 .match-lines .mline.last { opacity: 1; font-size: 18.5px; font-weight: 700; color: #fff; animation: sceneIn .2s ease-out; }
+/* v1.4：大技・決着の行で画面が揺れる */
+.match-lines .mline.shake { animation: matchShake .45s ease-out; }
+@keyframes matchShake {
+  0% { transform: translate(0, 0) rotate(0); }
+  15% { transform: translate(-7px, 3px) rotate(-.6deg); }
+  30% { transform: translate(6px, -4px) rotate(.5deg); }
+  45% { transform: translate(-5px, -2px) rotate(-.4deg); }
+  60% { transform: translate(4px, 3px) rotate(.3deg); }
+  80% { transform: translate(-2px, 1px); }
+  100% { transform: translate(0, 0); }
+}
 .match-progress { font-size: 12px; color: var(--ink-dim); margin-top: 6px; }
+/* v1.4：実況フッターのボタン行（スキップ＋次へ） */
+.overlay-foot .btn-row { display: flex; gap: 8px; max-width: 436px; margin: 0 auto; }
+.overlay-foot .btn-row button { flex: 1; font-size: 16px; font-weight: 700; padding: 14px; }
+/* v1.4：サマリーのHP表示 */
+.summary .sum-hp b { color: #ffd98a; }
 /* ポップアップ */
 .popup-wrap {
   background: rgba(5, 3, 2, .78); display: flex; align-items: center; justify-content: center;
