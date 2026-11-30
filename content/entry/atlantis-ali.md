@@ -5,6 +5,9 @@ draft: false
 url: "/entry/atlantis-ali/"
 categories: ["プロレス"]
 description: "完璧超人始祖編のアトランティス対マーリンマンで胸が詰まった。自分が卑怯な手で殺したロビンを、外野に侮辱させなかった男。1976年のアントニオ猪木対モハメド・アリにも、同じものを見た。"
+cover:
+  image: "https://images-na.ssl-images-amazon.com/images/P/4088705793.09.LZZZZZZZ.jpg"
+  alt: "キン肉マン 40巻"
 showToc: true
 tocopen: true
 ---
