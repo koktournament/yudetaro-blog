@@ -55,28 +55,34 @@ syncNpcMoves(st);
 return wrestlers().filter(function (w) { return effPromo(st, w) === pid; });
 }
 
-// ---------- 能力の成長（天井は「止まる壁」ではなく「伸びが半分になるライン」） ----------
+// ---------- 能力の成長（天井は「伸びが三分の一になるライン」、本当の限界は天井+40） ----------
 // amt>0 の成長を適用し、実際に増えた整数分を返す。
-// 天井未満の部分は通常通り、天井を超える部分は半分になる。端数は player.growthFrac に
-// 蓄積されるため、伸びが毎回0に潰れることはない。
-// バランス調整（v1.3）：半分のまま無制限に伸ばすと20年の蓄積で王座獲得率が100%に
-// 暴れたため、天井から離れるほど伸びがさらに鈍る減衰を入れた（天井際では半分、
-// 離れるにつれて逓減。それでも止まりはしない）。実測は報告書参照。
-var PW_OVER_CAP_SLOPE = 0.05;
+// 天井未満の部分は通常通り、天井を超える部分は三分の一になる（2026-11-30、本人が
+// 「半分」から「三分の一」に変更を決定。超過距離による追加の減衰はなし＝フラット）。
+// ただし天井+40が「本当の限界」で、練習や通常の成長ではそこを超えられない。
+// 超えられるのは限界突破イベント等で天井自体が上がったときだけ（壁も一緒に上がる）。
+// 端数は player.growthFrac に蓄積されるため、伸びが毎回0に潰れることはない。
+var PW_TRUE_CAP_PLUS = 40;
+function trueCapOf(st, k) {
+var cap = (st.player.potential && st.player.potential[k] != null)? st.player.potential[k]: 99;
+return Math.min(99, cap + PW_TRUE_CAP_PLUS);
+}
 function growStat(st, k, amt) {
 var cur = st.player.stats[k];
 if (amt <= 0 || cur >= 99) return 0;
 var cap = (st.player.potential && st.player.potential[k] != null)? st.player.potential[k]: 99;
+var trueCap = trueCapOf(st, k);
+if (cur >= trueCap) return 0;
 var eff;
-if (cur >= cap) eff = amt / 2 / (1 + (cur - cap) / PW_OVER_CAP_SLOPE);
+if (cur >= cap) eff = amt / 3;
 else if (cur + amt <= cap) eff = amt;
-else eff = (cap - cur) + (amt - (cap - cur)) / 2;
+else eff = (cap - cur) + (amt - (cap - cur)) / 3;
 if (!st.player.growthFrac) st.player.growthFrac = {};
 var tot = (st.player.growthFrac[k] || 0) + eff;
 var whole = Math.floor(tot);
 st.player.growthFrac[k] = tot - whole;
-var nv = clamp(cur + whole, 5, 99);
-if (nv >= 99) st.player.growthFrac[k] = 0;
+var nv = clamp(cur + whole, 5, trueCap);
+if (nv >= trueCap) st.player.growthFrac[k] = 0;
 st.player.stats[k] = nv;
 return nv - cur;
 }
@@ -106,7 +112,7 @@ if (height <= 167) { stats.pow -= 4; stats.spd += 3;}
 var genius = R() < 0.04;
 if (genius) { PW_STAT_KEYS.forEach(function (s) { stats[s] += 12;});}
 PW_STAT_KEYS.forEach(function (s) { stats[s] = clamp(Math.round(stats[s]), 5, 99);});
-// 素質の天井（潜在能力）。この値を超えると伸びが半分になる（止まりはしない）。天才は天井も高い
+// 素質の天井（潜在能力）。この値を超えると伸びが三分の一になる（止まりはしない）。天才は天井も高い
 var potential = {};
 PW_STAT_KEYS.forEach(function (s) {
 potential[s] = genius? clamp(stats[s] + ri(30, 44), 78, 99): clamp(stats[s] + ri(8, 40), 42, 97);
@@ -569,7 +575,7 @@ if (fx.stats) {
 for (var k in fx.stats) {
 var cur = st.player.stats[k];
 if (fx.stats[k] > 0) {
-// 上昇は練習と同じ規則：天井を超える分は半分になる（天井自体を上げるのは potentialUp / potentialPlus の役目）
+// 上昇は練習と同じ規則：天井を超える分は三分の一になる（天井自体を上げるのは potentialUp / potentialPlus の役目）
 var dUp = growStat(st, k, fx.stats[k]);
 if (dUp > 0) notes.push(g.PW_STAT_NAMES[k] + '+' + dUp);
 } else {
@@ -673,7 +679,7 @@ var age = playerAge(st);
 var ageF = age <= 25? 1.2: age <= 30? 1.0: age <= 34? 0.7: 0.4;
 var ctxF = st.phase === 'rookie'? 1.3: st.phase === 'entry'? 0.9: 1.0;
 var genF = st.player.genius? 1.6: 1.0;
-var gained = [], cappedNames = [];
+var gained = [], cappedNames = [], wallNames = [];
 for (var k in menu.gains) {
 var cur = st.player.stats[k];
 var dim = cur >= 85? 0.15: cur >= 75? 0.35: cur >= 65? 0.6: 1;
@@ -682,11 +688,14 @@ if (amt > 0) {
 var dTr = growStat(st, k, amt);
 if (dTr > 0) gained.push(g.PW_STAT_NAMES[k] + '+' + dTr);
 }
-// 天井（潜在能力）に達している能力は「伸びが半分」の域として知らせる
-if (st.player.potential && st.player.potential[k] != null && st.player.stats[k] >= st.player.potential[k]) cappedNames.push(g.PW_STAT_NAMES[k]);
+// 天井（潜在能力）に達している能力は「伸びが三分の一」の域として知らせる。
+// 本当の限界（天井+40）に達した能力は「壁」として別に知らせる
+if (st.player.stats[k] >= trueCapOf(st, k)) wallNames.push(g.PW_STAT_NAMES[k]);
+else if (st.player.potential && st.player.potential[k] != null && st.player.stats[k] >= st.player.potential[k]) cappedNames.push(g.PW_STAT_NAMES[k]);
 }
 var lines = [menu.name + 'に励んだ。' + (gained.length? '（' + gained.join('、') + '）': '（伸びは感じなかった）')];
-if (cappedNames.length) lines.push('（' + cappedNames.join('、') + 'は才能の限界に達した。ここから先の伸びは半分になるが、諦めなければまだ伸びる）');
+if (cappedNames.length) lines.push('（' + cappedNames.join('、') + 'は才能の限界に達した。ここから先の伸びは三分の一になるが、諦めなければまだ伸びる）');
+if (wallNames.length) lines.push('（' + wallNames.join('、') + 'は努力だけでは超えられない壁に達した。限界突破の機会を待つしかない）');
 if (R() < 0.008) { // 練習中の小怪我
 st.player.injury = Math.max(st.player.injury, ri(1, 2) * 3);
 st.player.injuryCount++;

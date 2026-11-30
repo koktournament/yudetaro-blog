@@ -86,7 +86,7 @@ return '<div class="stat-row"><span class="sname">' + PW_STAT_NAMES[k] + '</span
 }).join('');
 var anyCap = PW_STAT_KEYS.some(atCap);
 return '<div class="stats-grid mt">' + rows + '</div>' +
-(anyCap? '<p class="dim">「限界」は才能の天井。ここから先も練習で伸びるが、伸び幅は半分になる。</p>': '');
+(anyCap? '<p class="dim">「限界」は才能の天井。ここから先も練習で伸びるが、伸び幅は三分の一になる。天井+40が本当の限界で、そこから先は限界突破でしか超えられない。</p>': '');
 }
 function profileKvHTML() {
 var p = S.player, bg = PW_BACKGROUNDS[p.background];
