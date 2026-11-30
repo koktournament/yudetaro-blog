@@ -1,9 +1,10 @@
+function artp(n){ return (window.PW_ART && window.PW_ART[n]) || ('art/' + n + '.jpg'); }
 // プロレス野郎ゼ！ UI層（DOM操作・セーブ管理）
 (function () {
 'use strict';
 var SAVE_KEY = 'puroresuYaroSaveV1';
 var S = null; // ゲーム状態
-var ui = { screen: 'title', bg: 'wrestling', lines: [], notices: [], panel: 'main', scene: 'art/hero.jpg'};
+var ui = { screen: 'title', bg: 'wrestling', lines: [], notices: [], panel: 'main', scene: artp('hero')};
 var app = document.getElementById('app');
 
 function esc(s) { return String(s == null? '': s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];});}
@@ -32,7 +33,7 @@ var has =!!loadSave();
 app.innerHTML =
 '<div style="padding-top:26px"><h1 class="game-title">プロレス野郎ゼ！</h1>' +
 '<p class="subtitle">1995年、団体乱立の時代。無名の若者の、20年のプロレス人生。</p></div>' +
-heroImg('art/hero.jpg', '学生時代の選択、入門テスト、スカウト。デビュー、王座、移籍、異種格闘技戦、そして引退とその後の人生。毎回変わるのは、主人公の人生だけ。') +
+heroImg(artp('hero'), '学生時代の選択、入門テスト、スカウト。デビュー、王座、移籍、異種格闘技戦、そして引退とその後の人生。毎回変わるのは、主人公の人生だけ。') +
 '<div class="center" style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">' +
 '<button class="primary" style="font-size:17px;padding:14px 28px" onclick="PWUI.newGame()">新しい人生を始める</button>' +
 (has? '<button style="font-size:17px;padding:14px 28px" onclick="PWUI.continueGame()">つづきから</button>': '') +
@@ -78,7 +79,7 @@ function renderEntry() {
 var html = '<h1 class="game-title" style="font-size:30px">入門</h1>' +
 '<p class="subtitle">' + PWEngine.dateStr(S.date) + ' ― どの団体の門を叩くか。</p>';
 html += '<div class="layout"><div>';
-html += '<div class="scene mb"><img src="art/training.jpg" alt="" onerror="this.remove()"><div class="scene-fallback">自主トレの日々。落ちても、鍛えて叩き直せばいい。</div></div>';
+html += '<div class="scene mb"><img src="' + artp('training') + '" alt="" onerror="this.remove()"><div class="scene-fallback">自主トレの日々。落ちても、鍛えて叩き直せばいい。</div></div>';
 if (ui.lines.length) html += '<div class="panel"><div class="story">' + ui.lines.map(function (l) { return '<div class="line">' + esc(l) + '</div>';}).join('') + '</div></div>';
 html += noticesHTML();
 // スカウト
@@ -165,14 +166,14 @@ return '<div class="kv">' +
 
 function sceneFor() {
 var pr = promo();
-if (S.phase === 'rookie') return 'art/dojo.jpg';
-if (S.phase === 'mexico') return 'art/mexico.jpg';
-if (S.player.injury > 0) return 'art/injury.jpg';
-if (!pr) return 'art/arena.jpg';
-if (pr.style === 'death') return 'art/deathmatch.jpg';
-if (pr.style === 'lucha') return 'art/mexico.jpg';
-if (pr.tier === 3) return 'art/dome.jpg';
-return 'art/arena.jpg';
+if (S.phase === 'rookie') return artp('dojo');
+if (S.phase === 'mexico') return artp('mexico');
+if (S.player.injury > 0) return artp('injury');
+if (!pr) return artp('arena');
+if (pr.style === 'death') return artp('deathmatch');
+if (pr.style === 'lucha') return artp('mexico');
+if (pr.tier === 3) return artp('dome');
+return artp('arena');
 }
 
 function actionsHTML() {
@@ -264,7 +265,7 @@ var p = S.player;
 var after = PWEngine.pickAfterlife(S);
 var html = '<h1 class="game-title" style="font-size:32px">引退</h1>' +
 '<p class="subtitle">1995年に始まった一人のレスラーの人生が、幕を閉じた。</p>' +
-'<div class="scene mb"><img src="art/retirement.jpg" alt="" onerror="this.remove()"><div class="scene-fallback">満員の拍手の中で、リングを降りる。</div></div>';
+'<div class="scene mb"><img src="' + artp('retirement') + '" alt="" onerror="this.remove()"><div class="scene-fallback">満員の拍手の中で、リングを降りる。</div></div>';
 if (ui.lines.length) html += '<div class="panel"><div class="story">' + ui.lines.map(function (l) { return '<div class="line">' + esc(l) + '</div>';}).join('') + '</div></div>';
 html += '<div class="panel"><h2>その後の人生</h2><div class="afterlife-title">' + esc(after.title) + '</div><p class="mt">' + esc(after.text) + '</p></div>';
 html += '<div class="layout"><div><div class="panel"><h2>キャリア総括</h2>' + recordHTML() + '</div></div>' +
@@ -307,9 +308,9 @@ refuseNom: function () { var r = PWEngine.refuseNomination(S); ui.lines = r.line
 panel: function (p) { ui.panel = p; render();},
 act: function (a) {
 var r = PWEngine.doAction(S, a);
-if (a.type === 'vt' || a.type === 'vtAccept') ui.sceneOverride = 'art/vt.jpg';
-if (a.type === 'title') ui.sceneOverride = 'art/dome.jpg';
-if (r.lines && r.lines.some(function (l) { return l.indexOf('戴冠') >= 0;})) ui.sceneOverride = 'art/belt.jpg';
+if (a.type === 'vt' || a.type === 'vtAccept') ui.sceneOverride = artp('vt');
+if (a.type === 'title') ui.sceneOverride = artp('dome');
+if (r.lines && r.lines.some(function (l) { return l.indexOf('戴冠') >= 0;})) ui.sceneOverride = artp('belt');
 afterEngine(r);
 if (ui.sceneOverride) { /* renderMain uses sceneFor; override below */}
 },
