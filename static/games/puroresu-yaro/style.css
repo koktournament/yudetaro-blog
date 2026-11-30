@@ -1,4 +1,5 @@
-/* プロレス野郎ゼ！ v1 スタイル ― 90年代の泥臭さと熱気 */
+/* プロレス野郎ゼ！ スタイル ― 90年代の泥臭さと熱気 */
+/* v1.1：本編・入門画面は案1「コンソール・メッセージ型」（画面固定レイアウト） */
 :root {
   --bg: #14100d;
   --panel: #211a15;
@@ -21,6 +22,7 @@ body {
   min-height: 100vh;
   background-image: radial-gradient(ellipse at 50% -10%, #3a2417 0%, var(--bg) 55%);
 }
+body.noscroll { overflow: hidden; }
 #app { max-width: 1080px; margin: 0 auto; padding: 12px 14px 48px; }
 button {
   font: inherit; cursor: pointer; color: var(--ink);
@@ -28,6 +30,7 @@ button {
   border-radius: 8px; padding: 10px 14px; transition: all .15s;
 }
 button:hover:not(:disabled) { border-color: var(--accent2); transform: translateY(-1px); }
+button:active:not(:disabled) { transform: translateY(1px) scale(.99); }
 button:disabled { opacity: .38; cursor: not-allowed; }
 button.primary { background: var(--accent); border-color: #ff6b52; color: #fff; font-weight: 700; }
 button.gold { background: #6d4c12; border-color: var(--accent2); color: #ffe9bd; font-weight: 700; }
@@ -60,9 +63,9 @@ h1.game-title {
 .scene img { width: 100%; height: 100%; max-height: 340px; object-fit: cover; display: block; }
 .scene .scene-fallback { padding: 28px 18px; color: var(--ink-dim); font-size: 14px; }
 header.statusbar {
-  display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center;
+  display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center;
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-  padding: 10px 14px; margin-bottom: 12px; font-size: 14px; position: sticky; top: 8px; z-index: 5;
+  padding: 7px 12px; font-size: 13.5px;
 }
 header.statusbar .date { font-weight: 800; color: var(--accent2); }
 header.statusbar .badge {
@@ -78,7 +81,7 @@ header.statusbar .badge.gold { background: #6d4c12; color: #ffe9bd; }
 .story .line { margin-bottom: 6px; }
 .notice {
   border-left: 4px solid var(--accent2); background: #2e2115; border-radius: 0 8px 8px 0;
-  padding: 10px 12px; margin-bottom: 10px; font-size: 14.5px;
+  padding: 10px 12px; margin-bottom: 10px; font-size: 14.5px; white-space: pre-wrap;
 }
 .notice.world { border-left-color: var(--accent); background: #331a14; }
 .notice .n-title { font-weight: 800; color: #ffd98a; margin-bottom: 2px; }
@@ -122,3 +125,65 @@ header.statusbar .badge.gold { background: #6d4c12; color: #ffe9bd; }
 details summary { cursor: pointer; color: var(--accent2); font-size: 14px; }
 .roster-list { font-size: 13.5px; }
 .roster-list div { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px dashed #38291b; }
+
+/* ===== v1.1 固定シェル（案1：コンソール・メッセージ型） ===== */
+.shell {
+  position: fixed; top: 0; bottom: 0; left: 50%; transform: translateX(-50%);
+  width: min(1080px, 100%); height: 100dvh;
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  background: var(--bg);
+  background-image: radial-gradient(ellipse at 50% -10%, #3a2417 0%, var(--bg) 55%);
+}
+.stats-strip {
+  display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 7px 8px;
+}
+@media (min-width: 821px) { .stats-strip { grid-template-columns: repeat(10, 1fr); } }
+.stat-cell { position: relative; padding: 3px 5px 5px; border-radius: 6px; background: #1a140f; }
+.stat-cell .sc-name { display: block; font-size: 10px; color: var(--ink-dim); line-height: 1.2; }
+.stat-cell .sc-val { display: block; font-size: 16px; font-weight: 800; line-height: 1.25; }
+.stat-cell .sc-bar { display: block; height: 4px; background: #0d0a08; border-radius: 99px; overflow: hidden; margin-top: 2px; }
+.stat-cell .sc-bar i { display: block; height: 100%; background: linear-gradient(90deg, #a93226, var(--accent2)); }
+.stat-cell .chg { position: absolute; top: -4px; right: 3px; font-size: 11px; font-weight: 800; }
+.stat-cell .chg.up { color: var(--good); }
+.stat-cell .chg.down { color: var(--bad); }
+.stat-cell.flash { animation: statFlash 1.8s ease-out; }
+@keyframes statFlash {
+  0% { background: rgba(232, 163, 61, .55); }
+  100% { background: #1a140f; }
+}
+.cap-label {
+  display: inline-block; font-size: 9.5px; font-weight: 800; color: #ffb3a7;
+  background: #6e2015; border-radius: 4px; padding: 0 4px; margin-left: 4px; vertical-align: 2px;
+}
+.scroll-area { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-right: 2px; }
+.scene-mini {
+  position: relative; border-radius: 10px; overflow: hidden; border: 1px solid var(--line);
+  height: 104px; margin-bottom: 10px; background: linear-gradient(150deg, #38220f, #191008 75%);
+}
+.scene-mini img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: .9; }
+.scene-mini .scene-mini-cap {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 10px 5px;
+  background: linear-gradient(transparent, rgba(10, 6, 4, .85));
+  font-size: 12px; color: #f3e9d2;
+}
+.panel-lite { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+.panel-lite h2 { font-size: 14px; color: var(--accent2); border-bottom: 1px solid var(--line); padding-bottom: 5px; margin-bottom: 8px; letter-spacing: .06em; }
+.tl-entry { border-left: 3px solid var(--line); padding: 2px 0 2px 10px; margin-bottom: 10px; }
+.tl-entry .tl-date { font-size: 11.5px; color: var(--ink-dim); font-weight: 700; margin-bottom: 2px; }
+.tl-entry .story { font-size: 14px; color: var(--ink-dim); }
+.decision-dock { flex: none; max-height: 34dvh; overflow-y: auto; }
+.decision-dock .notice { margin-bottom: 0; box-shadow: 0 4px 18px rgba(0,0,0,.5); }
+.latest {
+  flex: none; max-height: 26dvh; overflow-y: auto;
+  background: #2e2115; border: 1px solid var(--accent2); border-radius: 10px;
+  padding: 8px 12px; box-shadow: 0 4px 18px rgba(0,0,0,.45);
+}
+.latest .latest-head { font-size: 11px; font-weight: 800; color: var(--accent2); letter-spacing: .08em; margin-bottom: 3px; }
+.latest .story { font-size: 15px; }
+.latest-empty { color: var(--ink-dim); font-size: 13.5px; border-style: dashed; background: var(--panel); box-shadow: none; }
+.dock { flex: none; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 9px 10px; }
+.dock .dock-head { font-size: 12px; font-weight: 800; color: var(--accent2); letter-spacing: .06em; margin-bottom: 7px; }
+.dock .actions { max-height: 30dvh; overflow-y: auto; }
+.dock .dock-note { font-size: 12px; color: var(--ink-dim); margin-top: 7px; }

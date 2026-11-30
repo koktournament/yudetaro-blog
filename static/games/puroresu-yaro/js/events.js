@@ -201,3 +201,239 @@ var PW_EVENTS = [
   { y:2001, m:9, scope:'clml', kind:'news', title:'68周年大会、7人ケージ戦',
     text:'CLMLの68周年大会の7人スチールケージ戦でエル・サタニゴ側が勝利し、敗れた覆面選手が素顔を晒した。伝統とアプエスタで踏みとどまる老舗の、真骨頂だった。' }
 ];
+
+// =====================================================================
+// 月末ランダムイベント（毎月の終わりに1回発生。共通／団体別／レア／バッド）
+// fx: { stats:{key:増減}, fans:増減, injury:怪我の月数, heal:怪我の回復（旬）,
+//       fatigueChance:翌月疲労の確率, potentialUp:潜在能力を引き上げる }
+// choices: [{ label, text, fx }] を持つイベントはプレイヤーが2択を選ぶ
+// req: { phase:'active', minFans:n, injured:true, style:'ukei' } で発生条件
+// org プールの text 内の {senpai} は所属団体の選手名に置き換わる
+// =====================================================================
+var PW_MONTHLY_EVENTS = [
+// ---------- 共通プール ----------
+{ id:'c_roadwork', pool:'common', w:10, title:'早朝のロードワーク',
+  text:'誰もいない早朝の河川敷を走った。吐く息は白く、足の裏に土の感触。地味な積み重ねが、体を作っていく。',
+  fx:{ stats:{ sta:2, hp:1 } } },
+{ id:'c_video', pool:'common', w:10, title:'名勝負のビデオ研究',
+  text:'道場の片隅で、擦り切れたビデオテープの名勝負を繰り返し観た。流れの作り方が、少しだけ頭に入った気がする。',
+  fx:{ stats:{ brain:2, cha:1 } } },
+{ id:'c_diet', pool:'common', w:10, title:'食事を見直した',
+  text:'先輩に言われて食事の内容を見直した。タンパク質と睡眠。体の土台が、静かに整っていく。',
+  fx:{ stats:{ hp:2, dur:1 } } },
+{ id:'c_fanletter', pool:'common', w:10, title:'ファンからの手紙',
+  text:'会場の受付に、ファンからの手紙が届いていた。丁寧な字で「応援しています」とある。胸の奥が、少し熱くなった。',
+  fx:{ stats:{ cha:1 }, fans:15 } },
+{ id:'c_care', pool:'common', w:10, title:'体のケアに目覚めた',
+  text:'風呂上がりのストレッチとアイシングを日課にした。故障しにくい体は、それ自体が才能だ。',
+  fx:{ stats:{ dur:2, spd:1 } } },
+{ id:'c_media', pool:'common', w:8, title:'地方紙の取材', req:{ minFans:300 },
+  text:'地方紙の記者が道場まで取材に来た。「地元出身の若手」として小さく記事になった。知らなかった名前が、少しずつ広がっていく。',
+  fx:{ stats:{ cha:2 }, fans:40 } },
+{ id:'c_sign', pool:'common', w:10, title:'駅前でのサイン',
+  text:'駅前で小学生にサインを求められた。下手くそな字で色紙に書く。照れくさいが、悪くない気分だった。',
+  fx:{ stats:{ cha:1 }, fans:25 } },
+{ id:'c_dream', pool:'common', w:10, title:'夢の中のリング',
+  text:'夢の中で試合をしていた。起きたとき、技の入り方のイメージが妙に鮮明に残っている。体が覚えたがっている。',
+  fx:{ stats:{ brain:2, stand:1 } } },
+{ id:'c_advice', pool:'common', w:10, title:'ベテランの助言',
+  text:'練習後、ベテランの先輩がポツリと助言をくれた。短い一言だったが、翌日からの動きが変わった。',
+  fx:{ stats:{ brain:2, ground:1 } } },
+{ id:'c_bulk', pool:'common', w:10, title:'増量に成功',
+  text:'食事量を増やし続けた一ヶ月。体重計の針が、はっきりと右へ動いた。体が一回り大きくなった。',
+  fx:{ stats:{ pow:2, hp:1 } } },
+{ id:'c_kids', pool:'common', w:10, title:'子供ファンの群れ',
+  text:'地方巡業の体育館で、子供たちに囲まれて写真攻めにあった。小さな手で握手されると、不思議と力が湧く。',
+  fx:{ stats:{ cha:2 }, fans:20 } },
+{ id:'c_heal_rest', pool:'common', w:8, title:'静養の日々', req:{ injured:true },
+  text:'焦る気持ちを抑えて、治療と静養に専念した。医者にも「回復が早い」と驚かれた。',
+  fx:{ heal:3, stats:{ dur:1 } } },
+{ id:'c_choice_holiday', pool:'common', w:9, title:'久しぶりの休日',
+  text:'月末の休日。体は休みたがっているが、道場のサンドバッグも呼んでいる。どう過ごす？',
+  choices:[
+    { label:'実家に帰って英気を養う', text:'実家の飯を食って、よく寝た。母の「あんた、大きくなったね」の一言が、一番の栄養だった。', fx:{ stats:{ sta:2, cha:1 }, heal:1 } },
+    { label:'道場にこもって自主練習', text:'誰もいない道場で黙々と打ち込んだ。休日を返上した分だけ、体に刻まれた。', fx:{ stats:{ pow:2, stand:2 } } }
+  ] },
+{ id:'c_choice_kouenkai', pool:'common', w:9, title:'後援会の誘い', req:{ phase:'active' },
+  text:'地元の後援会から「顔を出してくれないか」と誘いが来た。人気商売には大事な付き合いだが、練習の時間は削れる。',
+  choices:[
+    { label:'顔を出して人気を固める', text:'宴席で愛想よく振る舞い、サインにも応じた。後援会の輪が、また少し広がった。', fx:{ fans:60, stats:{ cha:1 } } },
+    { label:'断って練習に集中する', text:'丁重に断って、道場に残った。人気は実力で取りに行く。それが自分の流儀だ。', fx:{ stats:{ brain:2, throw:2 } } }
+  ] },
+{ id:'c_choice_gym', pool:'common', w:9, title:'他流試合の誘い',
+  text:'他団体の若手から「合同練習しないか」と声がかかった。団体の垣根を越えた練習は、刺激にもなれば情報漏れにもなる。',
+  choices:[
+    { label:'参加して刺激をもらう', text:'流派の違う相手と組んで、目から鱗の連続だった。自団体にはない引き出しが増えた。', fx:{ stats:{ ground:2, spd:2 } } },
+    { label:'自団体の練習に徹する', text:'誘いは断り、いつもの道場で基礎を繰り返した。地味だが、裏切らない積み重ねだ。', fx:{ stats:{ sta:2, dur:2 } } }
+  ] },
+
+// ---------- 真日本プロレス ----------
+{ id:'o_shin_senpai', pool:'org', org:'shinnihon', w:12, title:'先輩の胸を借りた',
+  text:'練習後、{senpai}が「来い」と手招きした。格の違いを見せつけられながらも、食らいついた数分間が財産になった。',
+  fx:{ stats:{ stand:2, throw:2 } } },
+{ id:'o_shin_dome', pool:'org', org:'shinnihon', w:10, title:'ドームの前座に抜擢', req:{ phase:'active' },
+  text:'東京ドーム大会の前座に名前が載った。6万人の前で流れる自分の入場曲。客席のうねりが、体に刻まれた。',
+  fx:{ fans:70, stats:{ cha:2 } } },
+{ id:'o_shin_choice', pool:'org', org:'shinnihon', w:10, title:'象徴の稽古',
+  text:'創始者の思想を受け継ぐ重鎮が、若手全員に声をかけた。「強い体を作れ」。合同の基礎稽古に付き合うか、自分の課題に集中するか。',
+  choices:[
+    { label:'合同稽古に付き合う', text:'スクワット千本の洗礼を受けた。終わる頃には足が笑っていたが、土台は確かに太くなった。', fx:{ stats:{ sta:3, dur:1 } } },
+    { label:'自分の課題に集中する', text:'丁重に頭を下げて、自分のメニューを貫いた。個の力で生き残る覚悟を決めた一ヶ月だった。', fx:{ stats:{ pow:2, brain:1 } } }
+  ] },
+
+// ---------- 善日本プロレス ----------
+{ id:'o_zen_senpai', pool:'org', org:'zennihon', w:12, title:'四天王のスパーリング',
+  text:'{senpai}とのスパーリングは、受けても攻めても地獄だった。だが四天王の「受けの美学」の一端に触れた気がする。',
+  fx:{ stats:{ dur:3, stand:1 } } },
+{ id:'o_zen_budokan', pool:'org', org:'zennihon', w:10, title:'武道館の重み', req:{ phase:'active' },
+  text:'日本武道館のリングに立った。四天王が血を流してきた場所の空気は、若手の背筋を伸ばす。',
+  fx:{ fans:60, stats:{ brain:2 } } },
+{ id:'o_zen_baba', pool:'org', org:'zennihon', w:10, title:'創始者の逸話',
+  text:'古参のスタッフが、ジャイアンツ馬場の若い頃の逸話を語ってくれた。16文の巨体で誰より練習した男の話は、若手の胸に刺さった。',
+  fx:{ stats:{ brain:2, cha:2 } } },
+
+// ---------- UFWインターナショナル ----------
+{ id:'o_ufw_senpai', pool:'org', org:'ufw', w:12, title:'先輩との組み手',
+  text:'{senpai}との組み手は、プロレスの動きを捨てた真剣勝負の緊張感だった。関節の入り方を、体で教わった。',
+  fx:{ stats:{ ground:2 } } },
+{ id:'o_ufw_saikyo', pool:'org', org:'ufw', w:10, title:'「最強」論争の取材',
+  text:'格闘技誌の記者が「プロレス最強論」について聞きに来た。UFWの選手として答える言葉には、団体の看板の重みがあった。',
+  fx:{ fans:30, stats:{ cha:1 } } },
+{ id:'o_ufw_choice', pool:'org', org:'ufw', w:10, title:'打撃か、寝技か',
+  text:'コーチに聞かれた。「お前はどっちで勝負する男になる」。月末の練習方針を、自分で決める時が来た。',
+  choices:[
+    { label:'打撃を磨く', text:'蹴りと掌底の反復に一ヶ月を費やした。立ち技の精度が、目に見えて上がった。', fx:{ stats:{ stand:2 } } },
+    { label:'寝技を磨く', text:'マットの上で関節と絞めの攻防だけを繰り返した。寝たら終わりの世界で、生き残る術を覚えた。', fx:{ stats:{ ground:2 } } }
+  ] },
+
+// ---------- リングズ ----------
+{ id:'o_rings_gotch', pool:'org', org:'rings', w:6, title:'前田月明の地獄のゴッチ式トレーニング',
+  text:'前田月明が若手を集めて言った。「今日はゴッチ式でいく」。スクワット、腕立て、ブリッジ――休みなしの地獄のサーキットが夕方まで続いた。終わったとき、全員がマットに倒れ込んでいた。だが、体に鋼が入ったのは確かだ。',
+  fx:{ stats:{ sta:8, hp:4, dur:3 }, potentialPlus:{ sta:5, hp:3 }, fatigueChance:0.2 } },
+{ id:'o_rings_senpai', pool:'org', org:'rings', w:12, title:'世界基準のスパーリング',
+  text:'{senpai}とのスパーリングは、世界のトップと地続きの強度だった。ネットワークの国の選手は、やはり一味違う。',
+  fx:{ stats:{ ground:2, stand:2 } } },
+{ id:'o_rings_network', pool:'org', org:'rings', w:10, title:'海外ネットワークの来日選手',
+  text:'リングズ・ネットワークの海外選手が道場に来た。言葉は通じなくても、組み合えば分かり合える。投げと関節の新しい引き出しをもらった。',
+  fx:{ stats:{ brain:2, throw:2 } } },
+
+// ---------- バンクラス ----------
+{ id:'o_pan_senpai', pool:'org', org:'pancrase', w:12, title:'実力主義の組み手',
+  text:'{senpai}との組み手に、上下関係の遠慮はなかった。実力だけが通貨の道場では、若手にも本気で来る。それが一番の教育だった。',
+  fx:{ stats:{ ground:2 } } },
+{ id:'o_pan_shikaku', pool:'org', org:'pancrase', w:10, title:'道場の昇級審査',
+  text:'道場の昇級審査で、上の級の選手たちと連戦した。結果はともかく、「戦う資格」は認められた気がする。',
+  fx:{ stats:{ stand:2, ground:2 } } },
+{ id:'o_pan_choice', pool:'org', org:'pancrase', w:10, title:'創業者への挑戦状', req:{ phase:'active' },
+  text:'バンクラスでは、創業者でも実力で倒せば王座が届く。先輩が囁いた。「そろそろ名乗りを上げてもいいんじゃないか」。',
+  choices:[
+    { label:'挑む姿勢を公言する', text:'「いずれ創業者と戦う」と公言した。道場の空気が変わり、注目が集まった。', fx:{ fans:60, stats:{ cha:2 } } },
+    { label:'まだ早い。力を蓄える', text:'名乗りは上げず、静かに力を蓄える道を選んだ。実力主義の世界では、沈黙もまた戦略だ。', fx:{ stats:{ brain:2 } } }
+  ] },
+
+// ---------- 藤腹組 ----------
+{ id:'o_fuji_senpai', pool:'org', org:'fujihara', w:12, title:'関節地獄の稽古',
+  text:'{senpai}の関節技は、入った瞬間に逃げ場が消える。少数精鋭の組の技術を、体に叩き込まれた一ヶ月だった。',
+  fx:{ stats:{ ground:3 } } },
+{ id:'o_fuji_kumichou', pool:'org', org:'fujihara', w:10, title:'組長の昔話',
+  text:'藤腹喜明が、Uの草創期の昔話をポツポツと語ってくれた。関節技の鬼の言葉は少なくて、重い。',
+  fx:{ stats:{ brain:2 } } },
+{ id:'o_fuji_dojo', pool:'org', org:'fujihara', w:10, title:'小さな道場の濃い練習',
+  text:'組員全員と毎日顔を合わせる小さな道場では、誤魔化しが一切効かない。濃密な練習が、体と技術を底上げした。',
+  fx:{ stats:{ dur:2, ground:2 } } },
+
+// ---------- FWM ----------
+{ id:'o_fwm_senpai', pool:'org', org:'fwm', w:12, title:'爆破の予行演習',
+  text:'{senpai}と電流爆破の予行演習をした。爆音と火花の中で平常心を保つ訓練は、どんな大舞台よりも度胸がつく。',
+  fx:{ stats:{ dur:4 } } },
+{ id:'o_fwm_denryu', pool:'org', org:'fwm', w:10, title:'電流爆破の余韻', req:{ phase:'active' },
+  text:'電流爆破デスマッチの翌日、地元紙の一面に試合の写真が載った。勝ち負けは誰も覚えていない。だが爆破の衝撃は、確かに客の心に残った。',
+  fx:{ fans:70, stats:{ cha:2 } } },
+{ id:'o_fwm_choice', pool:'org', org:'fwm', w:10, title:'有刺鉄線への誘い',
+  text:'マッチメーカーが聞いてきた。「次のシリーズ、有刺鉄線に挑んでみるか」。FWMの洗礼を受ける時が来たのかもしれない。',
+  choices:[
+    { label:'挑む。血も傷も勲章だ', text:'有刺鉄線に体を預けた。傷だらけになったが、客席のどよめきは本物だった。', fx:{ stats:{ dur:3 }, fans:40 } },
+    { label:'今は通常戦で実力を示す', text:'デスマッチは断り、通常戦で勝ち星を重ねる道を選んだ。派手さより、まず地力だ。', fx:{ stats:{ stand:2, pow:1 } } }
+  ] },
+
+// ---------- WRA ----------
+{ id:'o_wra_senpai', pool:'org', org:'wra', w:12, title:'外征の旅',
+  text:'{senpai}と他団体のリングへ外征した。アウェイの客席の圧力の中で戦う経験は、ホームでは得られない財産だ。',
+  fx:{ stats:{ sta:3, cha:1 } } },
+{ id:'o_wra_tenryu', pool:'org', org:'wra', w:10, title:'一枚看板の背中',
+  text:'天竜源一郎の背中を見て一ヶ月を過ごした。一人で団体を背負う男の練習量と覚悟は、若手の物差しを変えた。',
+  fx:{ stats:{ cha:2, brain:2 } } },
+{ id:'o_wra_local', pool:'org', org:'wra', w:10, title:'地方興行の熱',
+  text:'地方の体育館興行は超満員だった。メジャーとは違う距離の近さで、客の声が直接届く。',
+  fx:{ fans:45, stats:{ cha:1 } } },
+
+// ---------- みちのぐプロレス ----------
+{ id:'o_michi_senpai', pool:'org', org:'michinoku', w:12, title:'ルチャの稽古',
+  text:'{senpai}にロープワークと空中技の基礎を叩き込まれた。東北のリングは、速くて、華やかで、容赦ない。',
+  fx:{ stats:{ spd:3, throw:1 } } },
+{ id:'o_michi_matsuri', pool:'org', org:'michinoku', w:10, title:'祭りのリング',
+  text:'町の祭りにリングが立ち、地元の子供たちが最前列で大騒ぎした。地域に根ざすプロレスの原点を、体で味わった。',
+  fx:{ fans:40, stats:{ cha:2 } } },
+{ id:'o_michi_mask', pool:'org', org:'michinoku', w:10, title:'覆面の手入れ',
+  text:'休みの日に、覆面の手入れと新しいデザインの試作に没頭した。ルチャドールにとって覆面は、第二の顔だ。',
+  fx:{ stats:{ spd:2, cha:1 } } },
+
+// ---------- WFW ----------
+{ id:'o_wfw_senpai', pool:'org', org:'wfw', w:12, title:'英語のマイク練習',
+  text:'{senpai}に英語のマイクアピールを直してもらった。全米の客に言葉で火をつける技術は、日本とは別物だ。',
+  fx:{ stats:{ cha:3 } } },
+{ id:'o_wfw_tv', pool:'org', org:'wfw', w:10, title:'全米TVの露出', req:{ phase:'active' },
+  text:'全米放送の番組で名前が読み上げられた。桁違いの視聴者数が、日本人レスラーの存在を一気に広げた。',
+  fx:{ fans:120, stats:{ cha:1 } } },
+{ id:'o_wfw_bigman', pool:'org', org:'wfw', w:10, title:'巨漢たちとの体作り',
+  text:'巨漢だらけのロッカールームでは、小さい体はそれだけで不利だ。食事とウェイトの量を、根本から見直した。',
+  fx:{ stats:{ pow:3, hp:2 } } },
+
+// ---------- CLML ----------
+{ id:'o_clml_senpai', pool:'org', org:'clml', w:12, title:'アレナの夜',
+  text:'{senpai}と組んだアレナの夜興行。観客の熱狂の中で、ルチャの「受ける技術」を体で学んだ。',
+  fx:{ stats:{ throw:3, spd:1 } } },
+{ id:'o_clml_style', pool:'org', org:'clml', w:10, title:'ルチャの流儀',
+  text:'ベテランのルチャドールが、流儀と礼儀を教えてくれた。技術だけじゃない。アレナで生きるための作法がある。',
+  fx:{ stats:{ spd:2, brain:2 } } },
+{ id:'o_clml_fiesta', pool:'org', org:'clml', w:10, title:'祭りのリング',
+  text:'街の祭りの特設リングで、子供たちの大歓声を浴びた。メキシコのプロレスは、暮らしの中にある。',
+  fx:{ fans:50, stats:{ cha:1 } } },
+
+// ---------- レアプール ----------
+{ id:'r_limitbreak1', pool:'rare', w:1, title:'限界の向こう側',
+  text:'練習の最中、ふと何かの「殻」が外れる感覚があった。昨日まで届かなかった場所に、手が届く。才能の天井は、まだ上にあるのかもしれない。',
+  fx:{ potentialUp:true } },
+{ id:'r_limitbreak2', pool:'rare', w:1, title:'師の言葉',
+  text:'ある夜、師と仰ぐ人物に言われた。「お前の限界は、お前が決めるな」。その言葉が、体の奥の錠を外した。伸びしろが、静かに広がっていく。',
+  fx:{ potentialUp:true } },
+{ id:'r_awakening', pool:'rare', w:2, title:'覚醒の夜',
+  text:'その日の試合後、控室で鏡を見たとき、自分の中の何かが入れ替わったのを感じた。読みと魅せ方が、一夜で一段上がった気がする。',
+  fx:{ stats:{ brain:3, cha:2 }, fans:90 } },
+{ id:'r_scout_eye', pool:'rare', w:2, title:'大物の目に留まった', req:{ phase:'active' },
+  text:'会場に来ていた大物プロモーターが、自分の試合を最後まで観ていたと聞いた。業界の噂話が、ファンを呼び始める。',
+  fx:{ fans:150 } },
+{ id:'r_doctor', pool:'rare', w:2, title:'名医との出会い', req:{ injured:true },
+  text:'知人に紹介されたスポーツ医が、的確な治療とリハビリの計画を立ててくれた。回復の速度が、明らかに変わった。',
+  fx:{ heal:6, stats:{ dur:2 } } },
+
+// ---------- バッドプール ----------
+{ id:'b_strain', pool:'bad', w:2, title:'肉離れ',
+  text:'練習中のダッシュで、太ももに電気が走った。肉離れだ。焦りは禁物だが、リングを離れる日々が始まる。',
+  fx:{ injury:1 } },
+{ id:'b_slump', pool:'bad', w:5, title:'スランプ',
+  text:'何をやっても噛み合わない一ヶ月だった。動きの切れも、客の反応も鈍い。こういう時期は、誰にでもある。',
+  fx:{ stats:{ brain:-2, cha:-1 } } },
+{ id:'b_scandal', pool:'bad', w:5, title:'週刊誌の誤報',
+  text:'週刊誌に、事実と違う悪意のある記事が出た。訂正は小さく、噂は大きく。しばらく客の目が冷たくなるかもしれない。',
+  fx:{ fans:-80 } },
+{ id:'b_food', pool:'bad', w:5, title:'食あたり',
+  text:'遠征先の屋台飯に当たった。数日寝込み、体力を持っていかれた。地方巡業の洗礼は、リングの外にもある。',
+  fx:{ stats:{ sta:-3, hp:-2 } } },
+{ id:'b_shoes', pool:'bad', w:5, title:'シューズの悲鳴',
+  text:'愛用のリングシューズが限界を迎え、練習中に底が抜けた。足元の感覚が変わり、動きに精彩を欠いた。',
+  fx:{ stats:{ spd:-2 } } },
+{ id:'b_cold', pool:'bad', w:5, title:'遠征先の風邪',
+  text:'移動続きの体に風邪が入り込んだ。高熱で数日を棒に振り、体力も少し落ちた。',
+  fx:{ stats:{ sta:-2, dur:-1 } } }
+];
