@@ -50,8 +50,11 @@ tocopen: true
 自分が卑怯な手で殺した相手を、外野に侮辱されるのだけは許せなかった。
 あの試合の重さを知っているのは、自分とロビンだけだ。
 
-[キン肉マン 40巻（集英社）](https://www.amazon.co.jp/dp/4088705793/?tag=udonyudetaro-22)（完璧超人始祖編、アトランティス対マーリンマン収録）
-[キン肉マン 10巻（集英社）](https://www.amazon.co.jp/dp/4088707346/?tag=udonyudetaro-22)（7人の悪魔超人編、ロビンマスク対アトランティス収録）
+[![キン肉マン 40巻](https://images-na.ssl-images-amazon.com/images/P/4088705793.09.LZZZZZZZ.jpg)](https://www.amazon.co.jp/dp/4088705793?tag=udonyudetaro-22)
+[キン肉マン 40巻をAmazonで見る](https://www.amazon.co.jp/dp/4088705793?tag=udonyudetaro-22)（完璧超人始祖編、アトランティス対マーリンマン収録）
+
+[![キン肉マン 10巻](https://images-na.ssl-images-amazon.com/images/P/4088707346.09.LZZZZZZZ.jpg)](https://www.amazon.co.jp/dp/4088707346?tag=udonyudetaro-22)
+[キン肉マン 10巻をAmazonで見る](https://www.amazon.co.jp/dp/4088707346?tag=udonyudetaro-22)（7人の悪魔超人編、ロビンマスク対アトランティス収録）
 
 1976年6月26日、日本武道館。アントニオ猪木対モハメド・アリ。
 
@@ -87,8 +90,11 @@ tocopen: true
 
 猪木のほうも同じだ。あの試合を「お遊び」と言われると怒るようになった。「お遊びで、あそこまで足が腫れるか」と。
 
-[Josh Gross『Ali vs. Inoki』（洋書）](https://www.amazon.co.jp/dp/1942952198/?tag=udonyudetaro-22)（あの試合だけを掘り下げた一冊）
-[DVD「格闘技世界一 四角いジャングル モハメド・アリVSアントニオ猪木」](https://www.amazon.co.jp/s?k=%E5%9B%9B%E8%A7%92%E3%81%84%E3%82%B8%E3%83%A3%E3%83%B3%E3%82%B0%E3%83%AB+%E6%A0%BC%E9%97%98%E6%8A%80%E4%B8%96%E7%95%8C%E4%B8%80+%E3%82%A2%E3%83%AA+%E7%8C%AA%E6%9C%A8&tag=udonyudetaro-22)
+[![Josh Gross『Ali vs. Inoki』](https://images-na.ssl-images-amazon.com/images/P/1942952198.09.LZZZZZZZ.jpg)](https://www.amazon.co.jp/dp/1942952198?tag=udonyudetaro-22)
+[『Ali vs. Inoki』（洋書）をAmazonで見る](https://www.amazon.co.jp/dp/1942952198?tag=udonyudetaro-22)（あの試合だけを掘り下げた一冊）
+
+[![DVD「格闘技世界一 モハメド・アリvsアントニオ猪木」](/images/atlantis-dvd.webp)](https://www.amazon.co.jp/dp/B002ZMFKOM?tag=udonyudetaro-22)
+[DVD「格闘技世界一 モハメド・アリvsアントニオ猪木」をAmazonで見る](https://www.amazon.co.jp/dp/B002ZMFKOM?tag=udonyudetaro-22)
 
 ## 外野には笑わせない
 
