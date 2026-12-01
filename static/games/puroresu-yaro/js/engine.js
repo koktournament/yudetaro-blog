@@ -50,9 +50,41 @@ st.npcMoves = map;
 function effPromo(st, w) {
 return (st.npcMoves && st.npcMoves[w.name]) || w.promotion;
 }
+// ---------- NPC選手の引退・死去（時代イベントの retires / returns を実体化） ----------
+// events.js の各イベントに retires:[名前...]（引退・死去で表舞台から消える）/
+// returns:[名前...]（復帰）がある場合、その年月以降の在籍状態が変わる。
+// npcMoves と同じ再構築方式：現在日付までのマーカーを時系列順に適用し、
+// state.npcRetired（名前→true）に保持する。旧セーブでも日付から復元できる。
+function syncNpcRetire(st) {
+var abs = absOf(st.date.y, st.date.m);
+if (st._retireAbs === abs && st.npcRetired) return;
+st._retireAbs = abs;
+var marks = [];
+eventsData().forEach(function (e) {
+var ea = absOf(e.y, e.m);
+if (e.retires) e.retires.forEach(function (n) { marks.push({ abs: ea, name: n, on: true }); });
+if (e.returns) e.returns.forEach(function (n) { marks.push({ abs: ea, name: n, on: false }); });
+});
+marks.sort(function (a, b) { return a.abs - b.abs; });
+var map = {};
+marks.forEach(function (mk) { if (mk.abs <= abs) { if (mk.on) map[mk.name] = true; else delete map[mk.name]; } });
+st.npcRetired = map;
+// 引退・死去した王者は、その団体の王座を空位にする
+if (st.champions) {
+Object.keys(st.champions).forEach(function (pid) {
+var c = st.champions[pid];
+if (c && c!== 'PLAYER' && map[c]) st.champions[pid] = null;
+});
+}
+}
+function isRetired(st, name) {
+syncNpcRetire(st);
+return!!(st.npcRetired && st.npcRetired[name]);
+}
 function rosterOf(st, pid) {
 syncNpcMoves(st);
-return wrestlers().filter(function (w) { return effPromo(st, w) === pid; });
+syncNpcRetire(st);
+return wrestlers().filter(function (w) { return effPromo(st, w) === pid &&!st.npcRetired[w.name]; });
 }
 
 // ---------- 能力の成長（天井は「伸びが三分の一になるライン」、本当の限界は天井+40） ----------
@@ -163,6 +195,7 @@ hpNow: stats.hp // 行動力としての現在HP（上限＝能力値HP）
 promotionId: null, scout: null, failedTests: {}, mexicoOffered: false,
 firedSpot: {}, pendingSpot: null, // 団体独自スポットイベントの発生管理（v1.4）
 npcMoves: {}, // NPC選手の所属上書き（名前→団体ID）。時代イベントの移籍を実体化する
+npcRetired: {}, // NPC選手の引退・死去（名前→true）。時代イベントの retires/returns を実体化する
 rookieStartAbs: 0, debutAbs: 0, mexicoStartAbs: 0,
 champions: {}, feud: null, mustTransfer: false, pendingSplit: null, pendingMonthly: null,
 pendingNomination: false, nominationCooldownAbs: -99,
@@ -271,6 +304,7 @@ if (st.player.injury > 0) st.player.injury--;
 function monthRollover(st, out) {
 var abs = absOf(st.date.y, st.date.m);
 syncNpcMoves(st);
+syncNpcRetire(st);
 // 所属月数の記録
 if (st.promotionId && (st.phase === 'rookie' || st.phase === 'active' || st.phase === 'mexico')) {
 st.player.promMonths[st.promotionId] = (st.player.promMonths[st.promotionId] || 0) + 1;
@@ -344,13 +378,16 @@ function npcTitleChanges(st) {
 PROMO_IDS.forEach(function (pid) {
 if (st.dissolved[pid]) return;
 var cur = st.champions[pid];
-if (!cur || cur === 'PLAYER') return;
-if (R() < 0.05) {
-var roster = rosterOf(st, pid).filter(function (w) { return w.name!== cur; });
-if (roster.length) {
-var nxt = weightedWrestler(roster, PROMOS[pid].style);
-st.champions[pid] = nxt.name;
+if (cur === 'PLAYER') return;
+var roster = rosterOf(st, pid);
+if (!roster.length) return;
+if (!cur) { // 空位：王座決定戦で新王者が決まることがある
+if (R() < 0.3) st.champions[pid] = weightedWrestler(roster, PROMOS[pid].style).name;
+return;
 }
+if (R() < 0.05) {
+var others = roster.filter(function (w) { return w.name!== cur; });
+if (others.length) st.champions[pid] = weightedWrestler(others, PROMOS[pid].style).name;
 }
 });
 }
@@ -601,6 +638,7 @@ var roster = rosterOf(st, pid);
 if (st.feud) {
 var f = roster.filter(function (w) { return w.name === st.feud.target;});
 if (f.length) return f[0];
+st.feud = null; // 抗争相手が引退・死去などで表舞台を去った場合、抗争は立ち消える
 }
 // キャリア序盤ほど汎用相手（無名の新人／無名の外国人選手）の比率が高い
 var careerM = st.debutAbs? (absOf(st.date.y, st.date.m) - st.debutAbs): -6;
@@ -612,7 +650,7 @@ return genericOpponent(st, R() < rookieShare? 'rookie': 'foreigner');
 var sorted = roster.slice().sort(function (a, b) { return composite(a.stats, PROMOS[pid].style) - composite(b.stats, PROMOS[pid].style);});
 var pool = careerM >= 0 && careerM < 12 && sorted.length > 2? sorted.slice(0, Math.ceil(sorted.length * 0.6)): sorted;
 if (R() < 0.15) { // 他団体からの参戦
-var others = wrestlers().filter(function (w) { var ep = effPromo(st, w); return ep!== pid && PROMOS[ep] && PROMOS[ep].region === 'domestic'; });
+var others = wrestlers().filter(function (w) { var ep = effPromo(st, w); return ep!== pid && PROMOS[ep] && PROMOS[ep].region === 'domestic' &&!st.npcRetired[w.name]; });
 if (others.length) return pick(others);
 }
 return pick(pool);
@@ -653,6 +691,7 @@ if (r.phase && st.phase!== r.phase) return false;
 if (r.minFans && st.player.fans < r.minFans) return false;
 if (r.injured && st.player.injury <= 0) return false;
 if (r.style && PROMOS[st.promotionId] && PROMOS[st.promotionId].style!== r.style) return false;
+if (e.star && isRetired(st, e.star)) return false; // 主役の選手が引退・死去した後は発生しない
 return true;
 }
 function senpaiName(st) {
@@ -772,6 +811,7 @@ if (!(st.phase === 'mexico' && ph === 'active')) return false; // メキシコ�
 if (r.minMonths && (st.player.promMonths[st.promotionId] || 0) < r.minMonths) return false;
 if (r.minFans && st.player.fans < r.minFans) return false;
 if (r.at) { var a = absOf(st.date.y, st.date.m), ta = absOf(r.at.y, r.at.m); if (a < ta || a > ta + 1) return false;}
+if (e.star && isRetired(st, e.star)) return false; // 主役の選手が引退・死去した後は発生しない
 return true;
 }
 function rollSpotEvent(st, out) {
@@ -880,6 +920,7 @@ function transferFanAfter(st) { return Math.floor(st.player.fans * (1 - transfer
 function doAction(st, action) {
 var out = { lines: [], notices: []};
 syncNpcMoves(st);
+syncNpcRetire(st);
 ensureHp(st);
 var abs = absOf(st.date.y, st.date.m);
 function consume() { advancePeriod(st, out);}
@@ -942,11 +983,18 @@ if (st.player.isChampion) { out.lines = ['既に王者だ。防衛は通常の�
 if (st.player.fans < promo.titleGate) { out.lines = ['実績（人気）が足りない。ファン' + promo.titleGate + '人以上で挑戦権が得られる。（現在' + st.player.fans + '）']; break;}
 if (abs - st.player.lastTitleAbs < 9) { out.lines = ['王座戦の間隔が近すぎる。少し時間を置こう。']; break;}
 var champName = st.champions[st.promotionId];
-var champ = wrestlers().filter(function (w) { return w.name === champName;})[0];
-if (!champ) { out.lines = ['王者が不在だ。']; break;}
+var champ = champName? wrestlers().filter(function (w) { return w.name === champName;})[0]: null;
+var vacant =!champ;
+if (vacant) { // 空位の場合は王座決定戦：団体のエース格とベルトを争う
+var vroster = rosterOf(st, st.promotionId);
+champ = vroster.filter(function (w) { return w.ace; })[0] || (vroster.length? weightedWrestler(vroster, promo.style): null);
+if (!champ) { out.lines = ['王座は空位だが、決定戦の相手もいない。']; break;}
+champName = champ.name;
+}
 st.player.lastTitleAbs = abs;
 var r2 = resolveMatch(st, champ, 'title');
 out.lines = r2.lines; out.beats = r2.beats;
+if (vacant) out.lines.splice(1, 0, '（空位の' + promo.title + '王座決定戦）');
 if (r2.win) {
 st.champions[st.promotionId] = 'PLAYER';
 st.player.isChampion = true; st.player.titlesWon++;
@@ -954,6 +1002,7 @@ st.player.fans += 150;
 out.lines.push('🏆 ' + promo.title + 'を獲得した！！　団体の頂点に立った。');
 pushHistory(st, promo.title + 'を獲得。' + champName + 'を破って頂点に立った。');
 } else {
+if (vacant) { st.champions[st.promotionId] = champName; out.lines.push('王座決定戦は' + champName + 'が制し、新王者になった。');}
 pushHistory(st, promo.title + 'に挑戦し、' + champName + 'に敗れた。');
 }
 consume(); break;
@@ -961,6 +1010,7 @@ consume(); break;
 case 'feudStart': {
 if (st.phase !== 'active') { out.lines = ['今は抗争を始められない。']; break; }
 if (st.feud) { out.lines = ['既に抗争中だ。']; break;}
+if (isRetired(st, action.target)) { out.lines = [action.target + 'は既に表舞台を去っている。抗争の相手にはならない。']; break;}
 st.feud = { target: action.target, left: 3};
 out.lines = [action.target + 'との抗争が始まった。3戦で決着をつける。'];
 pushHistory(st, action.target + 'との抗争開始。');
@@ -1112,7 +1162,7 @@ resolveMonthlyChoice: resolveMonthlyChoice, resolveSpotChoice: resolveSpotChoice
 potentialHints: potentialHints, isFatigued: isFatigued,
 hpNow: hpNow, hpMax: hpMax, transferFanAfter: transferFanAfter, transferLossRate: transferLossRate,
 doRetirementMatch: doRetirementMatch, pickAfterlife: pickAfterlife,
-rosterOf: rosterOf, effPromo: effPromo,
+rosterOf: rosterOf, effPromo: effPromo, isRetired: isRetired,
 playerAge: playerAge, composite: composite, dateStr: dateStr, dateStrM: dateStrM,
 setRng: function (fn) { R = fn;}
 };
