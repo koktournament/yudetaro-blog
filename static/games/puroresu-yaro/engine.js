@@ -649,10 +649,6 @@ return genericOpponent(st, R() < rookieShare? 'rookie': 'foreigner');
 // キャリア初期は格下中心
 var sorted = roster.slice().sort(function (a, b) { return composite(a.stats, PROMOS[pid].style) - composite(b.stats, PROMOS[pid].style);});
 var pool = careerM >= 0 && careerM < 12 && sorted.length > 2? sorted.slice(0, Math.ceil(sorted.length * 0.6)): sorted;
-if (R() < 0.15) { // 他団体からの参戦
-var others = wrestlers().filter(function (w) { var ep = effPromo(st, w); return ep!== pid && PROMOS[ep] && PROMOS[ep].region === 'domestic' &&!st.npcRetired[w.name]; });
-if (others.length) return pick(others);
-}
 return pick(pool);
 }
 
