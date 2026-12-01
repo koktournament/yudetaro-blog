@@ -199,6 +199,8 @@ npcRetired: {}, // NPC選手の引退・死去（名前→true）。時代イベ
 rookieStartAbs: 0, debutAbs: 0, mexicoStartAbs: 0,
 champions: {}, feud: null, mustTransfer: false, pendingSplit: null, pendingMonthly: null,
 pendingNomination: false, nominationCooldownAbs: -99,
+pendingMandatory: null, // 断れない必須試合のキュー（対抗戦の代表選出など）。{kind, id, oppPromo, fanMult, title}
+recentBeats: [], // 実況の多様化用：直近の試合で使った実況文（重複回避）
 gracieShock: false, dissolved: {}, history: [], retireMatchDone: false
 };
 wrestlers().forEach(function (w) { if (w.champion) st.champions[w.promotion] = w.name;});
@@ -319,6 +321,9 @@ npcTitleChanges(st);
 rollMonthlyEvent(st, out);
 // 団体独自スポットイベント／年表イベント（v1.4、月末とは別枠）
 rollSpotEvent(st, out);
+// 対抗戦（1995年10月の当事者化／汎用の代表選出。どちらも「断れない試合」キューを使う）
+checkInterprom95(st, out);
+rollInterprom(st, out);
 // ファンの自然減（試合から遠ざかると忘れられる）
 if (st.phase === 'active' && abs - st.player.lastMatchAbs >= 2 && st.player.fans > 0) {
 st.player.fans = Math.floor(st.player.fans * 0.97);
@@ -468,7 +473,8 @@ var best = 'pow', bv = 0;
 ['stand', 'throw', 'ground', 'pow', 'spd'].forEach(function (k) { if (stats[k] > bv) { bv = stats[k]; best = k;}});
 return best;
 }
-function resolveMatch(st, opp, kind) {
+function resolveMatch(st, opp, kind, opts) {
+opts = opts || {};
 var promo = PROMOS[st.promotionId];
 var style = kind === 'vt'? 'ukei': promo.style;
 var axisWin = kind === 'vt'? 1.0: promo.axisWin;
@@ -487,13 +493,14 @@ var quality = (me.brain + op.brain) / 2 * 0.45 + techAvg * 0.25 + me.cha * 0.15 
 if (promo.style === 'death') quality += (me.dur + op.dur) / 2 * 0.18;
 if (kind === 'title') quality += 8;
 if (kind === 'feud') quality += 8;
+if (kind === 'interprom') quality += 6;
 if (kind === 'retirement') quality += 10;
 quality = clamp(Math.round(quality), 3, 99);
 // ファン増減
 var winComp = win? 1: (draw? 0: -1);
 var qualComp = (quality - 45) / 50;
 var base = 34 * (0.6 + promo.tier * 0.25) * (1 + Math.sqrt(Math.max(0, st.player.fans)) / 40);
-var mult = kind === 'title'? 3: kind === 'feud'? 1.8: kind === 'vt'? (win? 4: 1): kind === 'debut'? 1.5: 1;
+var mult = kind === 'title'? 3: kind === 'feud'? 1.8: kind === 'interprom'? (opts.fanMult || 2.2): kind === 'vt'? (win? 4: 1): kind === 'debut'? 1.5: 1;
 var delta = base * (axisWin * winComp + (1 - axisWin) * qualComp * 1.8) * (0.7 + me.cha / 120) * mult;
 if (kind === 'vt' &&!win &&!draw) {
 var statusF = (st.player.titlesWon > 0 || st.player.fans > 6000)? 2.2: (absOf(st.date.y, st.date.m) - st.debutAbs < 24? 0.35: 1);
@@ -511,14 +518,14 @@ st.player.peakFans = Math.max(st.player.peakFans, st.player.fans);
 var inj = rollInjury(st, opp, kind, promo);
 // v1.4：プロレス脳は試合を重ねると伸びる（天井突破は試合のみ。引退試合は対象外）
 var brainGain = kind === 'retirement'? 0: growBrainByMatch(st);
-var beats = matchBeats(st, opp, kind, win, draw, quality);
+var beats = matchBeats(st, opp, kind, win, draw, quality, opts);
 beats.push({ t: '試合の出来：' + qualityLabel(quality) + '（' + quality + '）', shake: false });
 if (delta > 0) beats.push({ t: 'ファン +' + delta + '（現在 ' + st.player.fans + '）', shake: false });
 else if (delta < 0) beats.push({ t: 'ファン ' + delta + '（現在 ' + st.player.fans + '）', shake: false });
 if (brainGain > 0) beats.push({ t: '試合の経験が、プロレス脳を磨いた。（プロレス脳 +' + brainGain + '）', shake: false });
 if (inj > 0) beats.push({ t: '⚠ 試合で負傷した。全治約' + inj + 'ヶ月。欠場に入る。', shake: false });
 var lines = beats.map(function (b) { return b.t; });
-return { win: win, draw: draw, quality: quality, fanDelta: delta, injury: inj, lines: lines, beats: beats, brainGain: brainGain, opponent: opp.name};
+return { win: win, draw: draw, quality: quality, fanDelta: delta, injury: inj, lines: lines, beats: beats, brainGain: brainGain, opponent: opp.name, skeleton: beats.skeleton || 'standard'};
 }
 function rollInjury(st, opp, kind, promo) {
 var baseP = { oudou:.02, ukei:.03, death:.08, indie:.025, lucha:.03, america:.025}[promo.style] ||.025;
@@ -534,80 +541,451 @@ return months;
 return 0;
 }
 function qualityLabel(q) { return q >= 85? '名勝負': q >= 70? '好試合': q >= 50? '凡戦': '駄試合';}
-// ---------- 試合の攻防実況（v1.4） ----------
-// 結果一行ではなく、攻防の流れを複数行で生成する。各行は { t:本文, shake:揺れ演出 }。
-// 長さは試合の質（quality）に連動する。型文は3系統：シュート（U系・VT）／デスマッチ／通常。
-function matchBeats(st, opp, kind, win, draw, quality) {
+// ---------- 試合の攻防実況 ----------
+// v1.4で「攻防の流れ＋揺れ＋スキップ」を導入。v1.5で骨格（試合の型）ごと変える作りに刷新：
+// 骨格は勝敗・実力差（composite差）・試合の質・引き分けかから選ばれる。
+//   standard 標準型／squash 秒殺・圧勝型／comeback 劣勢逆転型／peaks 山場連続型／
+//   sudden あっけない決着型／attrition 消耗戦型／quick シュートの早い一本／long シュートの長いグラウンド戦
+// 文は系統別プール（シュート＝U系・VT／デスマッチ／通常）＋種別専用文（王座戦・防衛戦・
+// 抗争戦・対抗戦・引退試合・VT）から引く。{M}=自分 {O}=相手 {W}=技 {F}=自分の決め技
+// {G}=相手の決め技 {T}=王座名。1試合内での重複と、直近の試合で使った文（st.recentBeats）は避ける。
+var BEAT_POOLS = {
+std: {
+intro: [
+'ゴング！　リング中央でロックアップ。様子見の探り合いが始まった。',
+'ゴング。両者、リングを一周しながら相手の出方を窺う。静かな立ち上がりだ。',
+'ゴングと同時に客席の熱が一段上がった。視線は全て、リングの真ん中に集まっている。',
+'睨み合いのまま数秒。先に手を出したのは――。',
+'ゴング。まずはグラウンドの奪い合いから。地味だが、技術の差が出る序盤戦。',
+'ロックアップ、押し合い、離れてまた睨み合い。王道の序盤、そのままの光景だ。',
+'ゴング！　いきなり{O}が距離を詰めた。奇襲気味の幕開けに、会場がどよめる。',
+'入場の熱が冷めやらぬまま、ゴングが鳴った。両者とも、表情は硬い。'],
+atk: [
+'{M}の{W}！　{O}が大きくよろけた。客席が沸く。',
+'攻める{M}。{W}の連打で、{O}をロープ際まで追い込んだ。',
+'{M}が流れを掴んだ。{O}の攻めを読み切り、{W}で切り返した。',
+'{M}の{W}がクリーンヒット。{O}の膝が一瞬、崩れた。',
+'コーナーに追い込んで、{M}の猛攻。{O}はガードを固めるのが精一杯だ。',
+'{M}が{W}を叩き込んだ。場内に重い音が響き、客席がざわめいた。',
+'流れるような連係から、{M}の{W}。{O}の意識の外から入った一撃だった。',
+'{M}、攻めの手を緩めない。{W}、さらに{W}。{O}の表情に焦りが見えた。'],
+def: [
+'{O}の{W}！　{M}はカウント2で何とか返した。',
+'{O}の攻めが止まらない。{M}は防戦一方で、ロープに縋る場面が増えていく。',
+'流れは{O}。{W}を浴びた{M}が、膝をついた。会場にざわめきが広がる。',
+'{O}の{W}が深く入った。{M}の動きが、目に見えて鈍っていく。',
+'{O}が主導権を握った。{M}はコーナーに追い込まれ、反撃の糸口を探している。',
+'{O}の猛攻。{M}は受け続ける。耐える時間の長さが、そのままダメージになっていく。',
+'{W}！　{O}の狙いは正確だった。{M}が場外に転がり落ち、客席が騒然となる。',
+'{O}に流れが傾いた。{M}の反撃は読まれ、{W}で迎え撃たれた。'],
+climaxWin: [
+'{O}の{G}！　カウント……2！　{M}、間一髪で肩を上げた。会場が爆発した。',
+'{O}の{G}が決まったか――だが{M}はロープに足をかけた。あと一秒遅ければ終わっていた。',
+'決まったと思った{G}。だが{M}は執念で体を捻り、フォールを逃れた。流れが決定的に変わった。',
+'カウント2.9！　{M}が跳ね返した。{O}の表情に、初めて焦りが浮かんだ。',
+'{O}の{G}を、{M}は紙一重で返した。客席の悲鳴と歓声が交錯する。',
+'終わった、と思った瞬間。{M}の肩がわずかに浮いた。まだ終わらない。'],
+climaxLose: [
+'{M}の{F}！　カウント……2！　{O}が跳ね返した。あと一歩が、届かない。',
+'{M}の{F}が決まったかに見えた。だが{O}は最後の力でロープを掴んだ。',
+'カウント2.9で{O}が返した。{M}は天を仰いだ。決めきれなかった代償は大きい。',
+'{F}！　場内は総立ち。だが{O}の肩は、カウント3の直前に上がっていた。',
+'あと一押し。だが{M}の{F}は、{O}の執念に跳ね返された。',
+'{M}、渾身の{F}。しかし{O}はカウント2で体を捻り、フォールを逃れた。'],
+finishWin: [
+'{F}で勝利！　リングの上で、自分のプロレスを貫いた。',
+'最後は{F}。カウント3が入り、{M}の腕が天に上がった。',
+'{F}が決め手になった。{O}は動けない。文句なしの勝利だ。',
+'決着は{F}。客席の歓声が、{M}の名前を呼んでいた。',
+'{F}！　これが決め手。{M}、堂々の勝利を掴んだ。',
+'最後まで攻め切った{M}。{F}で、長い攻防に終止符を打った。'],
+finishLose: [
+'敗れた。{O}の{G}の前に沈んだ。',
+'{O}の{G}が決め手になった。{M}は立ち上がれなかった。',
+'カウント3。{M}はマットに大の字のまま、しばらく動けなかった。',
+'最後は{G}。実力の差を、体に刻み込まれる敗北だった。',
+'{O}の攻勢の前に、{M}の意地もここまでだった。敗北。',
+'決め手は{G}。{M}は悔しさを噛み締めながら、リングを降りた。'],
+finishDraw: [
+'時間切れのゴング。決着はつかなかった。だが、両者の意地は客席に届いていた。',
+'両者リングアウトの引き分け。客席からは、惜しみない拍手が送られた。',
+'時間切れ。勝敗はつかなかったが、会場の誰もが頷く内容だった。',
+'ゴングが両者を引き離した。決着は、また次回に持ち越された。'],
+suddenWin: [
+'流れが傾いたかに見えた次の瞬間――{O}の反撃を読み切った{M}が、丸め込んだ！　カウント3！　あっけない幕切れだった。',
+'{O}の一瞬の隙。{M}が首固めで丸め込み、そのまま3カウント。会場が「えっ」という顔のまま沸いた。',
+'カウンターの{F}！　誰もが予想しないタイミングで決着がついた。',
+'{M}がロープ際の攻防から一気に丸め込んだ。レフェリーの手が3つ、マットを叩いた。'],
+suddenLose: [
+'{M}の攻めが空を切った。その一瞬、{O}に丸め込まれた。カウント3。何が起きたか、分からないままの敗北だった。',
+'決まったと思った{F}は、紙一重でかわされた。逆に丸め込まれて、そのまま3カウント。',
+'{O}のカウンターが、全てを終わらせた。{M}は起き上がっても、まだ信じられない顔をしていた。',
+'一瞬の判断の遅れ。それだけで十分だった。{O}の{G}に、{M}は反応できなかった。'],
+squashWin: [
+'{M}の攻めが一方的に続く。{O}には、ほとんど何もさせてもらえない。',
+'実力差は明らかだった。{M}は自分のペースで、{O}を料理し続けた。',
+'{O}の反撃は全て読まれていた。試合は、最初から最後まで{M}のものだった。'],
+squashLose: [
+'{O}の攻めが一方的に続く。{M}には、ほとんど何もさせてもらえない。',
+'実力差は明らかだった。{M}は{O}のペースに呑まれ、何もできなかった。',
+'{M}の反撃は全て読まれていた。試合は、最初から最後まで{O}のものだった。'],
+grind: [
+'両者とも息が上がっている。技のキレが落ち、意地と意地のぶつかり合いになってきた。',
+'長い攻防で、両者の動きが目に見えて重くなっていく。それでも手は止まらない。',
+'{M}も{O}も、汗で視界が霞む。それでもリングの真ん中で、真っ向からぶつかり合った。',
+'消耗戦の様相。派手な技は減り、一発一発の重みだけが増していく。',
+'両者の体力が底を見せ始めた。ここからは技術より、折れない心の勝負だ。',
+'リング上の二人だけが分かる、長い時間。客席も息を呑んで見守り続けている。'],
+turn: [
+'だが{M}は、まだ目が死んでいない。{O}の一瞬の緩みを、見逃さなかった。',
+'{M}が渾身の力を振り絞り、流れを掴み返した。客席の声援が、一気に膨れ上がる。',
+'ここまで押され続けた{M}。だが最後の最後に、眠っていた何かが目を覚ました。',
+'{O}の攻めが一瞬止んだ。その隙に、{M}が全てを賭けた反撃に出た。']
+},
+shoot: {
+intro: [
+'ゴング。両者、低い姿勢のまま距離を測る。張り詰めた沈黙が、アリーナを支配した。',
+'ゴングと同時に、静かな火花が散った。派手な動きはない。だが一瞬の油断が命取りになる。',
+'向き合った瞬間、空気が変わった。触れれば関節、離れれば打撃。神経の削り合いが始まる。',
+'ゴング。まずは組み際の探り合い。手首の取り合いから、既に勝負は始まっている。',
+'静かな入場、静かなゴング。だがリングの上の緊張は、どの試合よりも濃い。',
+'両者とも表情を変えない。距離、呼吸、重心――全てを読み合う時間だ。',
+'ゴングと同時に{O}が圧力をかけてきた。真正面から、真剣勝負の圧が押し寄せる。',
+'セコンドの声だけが響く静寂。両者はまだ、本当の意味では触れ合っていない。'],
+atk: [
+'{O}のタックルをスプロールで切った{M}。すかさずバックを狙うが、{O}も体を入れ替える。',
+'{M}の{W}が入った。{O}の動きが、一瞬止まった。',
+'グラウンドの攻防。{M}が{W}を狙うが、{O}は冷静にエスケープした。',
+'{M}の打撃が{O}の顔面をかすめた。距離の支配権が、少しずつ動き始める。',
+'{M}が組み勝った。{O}をロープ際まで押し込み、圧をかけ続ける。',
+'{M}の{W}が深く入った。{O}の呼吸が乱れ、足取りが重くなっていく。',
+'下から{M}が関節を狙い続ける。{O}は対応に追われ、攻め手が止まった。',
+'{M}の打撃が的確に当たり始めた。ポイントでも、ダメージでも、{M}が先行している。'],
+def: [
+'{O}の{W}が深く入った。{M}はロープに手を伸ばし、間一髪でブレイクに持ち込んだ。',
+'組み際の攻防で{O}が上を取った。{M}は下から関節を狙い、辛うじて凌ぐ。',
+'{O}のプレッシャーが増していく。{M}は受けに回りながら、カウンターの隙を窺った。',
+'{O}の{W}。会場がどよめいた。だが{M}は、まだ目が死んでいない。',
+'{O}に上を取られ、{M}は苦しい体勢で耐える時間が続く。関節への圧が、少しずつ増していく。',
+'{O}の打撃が{M}を捉えた。{M}の足が止まり、距離を支配され始めた。',
+'グラウンドで{O}が主導権を握った。{M}のエスケープは、回を追うごとに遅くなっていく。',
+'{O}の{W}が立て続けに入る。{M}はクリンチで時間を稼ぐのが精一杯だ。'],
+climaxWin: [
+'{O}の{G}が極まりかけた――だが{M}は最後の力で体を捻り、エスケープした。流れが、決定的に変わった。',
+'あと一寸で極まる{G}。{M}は関節の悲鳴に耐え、紙一重で抜け出した。',
+'{O}の{G}が深く入った。だが{M}はタップしない。執念で体勢を入れ替え、危機を脱した。',
+'極まったかに見えた。だが{M}の体は、まだ関節の可動域の外に逃げていた。',
+'{O}、渾身の{G}。しかし{M}は最後の最後で腕を引き抜いた。会場にどよめきが走る。'],
+climaxLose: [
+'{M}の{F}が入ったかに見えた。だが{O}は紙一重で外し、カウンターの体勢に入った。',
+'{M}の{F}が深く入った。だが{O}はタップしない。時間をかけて、少しずつ抜け出してきた。',
+'あと一歩で極まる{F}。だが{O}の体の柔らかさが、最後の数センチを許さなかった。',
+'{M}、渾身の{F}。だが{O}は冷静に体重を逃がし、極めを不発に終わらせた。',
+'決まったと思った{F}。{O}のエスケープが、それより一瞬だけ速かった。'],
+finishWin: [
+'{F}で一本！　真剣勝負のリングで、プロレスラーの意地を見せた。',
+'最後は{F}。{O}の手が、ついにマットを叩いた。',
+'{F}が極まった。文句なしの一本勝ちだ。',
+'決着は{F}。{O}に逃げる余地は、もう残っていなかった。',
+'{M}の{F}が、長い神経戦に終止符を打った。一本。',
+'タップアウト。{M}の技術が、{O}を上回った。'],
+finishLose: [
+'敗れた。{O}の{G}に、タップせざるを得なかった。',
+'{O}の{G}が極まった。{M}の手が、悔しさと共にマットを叩いた。',
+'一本負け。{O}の技術の前に、{M}の意地は届かなかった。',
+'最後は{G}。真剣勝負の非情さが、{M}の体に刻まれた。',
+'{O}の攻勢の前に、{M}はエスケープの糸口を見つけられなかった。敗北。',
+'決め手は{G}。あと一歩の差が、勝敗を分けた。'],
+finishDraw: [
+'時間切れ。決着はつかなかったが、両者の技術は客席に深く刻まれた。',
+'判定は引き分け。真剣勝負の重みだけが、リングに残った。'],
+suddenWin: [
+'{O}のタックルに、{M}のカウンターの{F}が合った。そのまま極まる。一瞬の決着だった。',
+'組み際の一瞬。{M}が{F}に滑り込んだ。{O}が気づいたときには、もう逃げられなかった。',
+'{O}の打撃の打ち終わり。{M}の{F}が、吸い付くように極まった。'],
+suddenLose: [
+'{M}のタックルが読まれていた。{O}のカウンターの{G}。一瞬で意識が遠のいた。',
+'攻めたはずの{M}が、逆に{G}に捕らえられた。真剣勝負の怖さは、この一瞬にある。',
+'{M}の一瞬の判断ミス。{O}はそれを見逃さず、{G}で試合を終わらせた。'],
+quickWin: [
+'ゴングから、ほとんど時間が経っていない。{M}の{F}が一気に極まった。秒殺の一本だ。',
+'開始早々、{M}が組み付いてそのまま{F}。{O}に何もさせない、圧倒的な幕切れだった。',
+'{O}の出鼻をくじく{M}の猛攻。そして{F}。試合は、あっという間に終わった。'],
+quickLose: [
+'ゴングから、ほとんど時間が経っていない。{O}の{G}が一気に極まった。{M}は為す術がなかった。',
+'開始早々、{O}の圧に呑まれた。{G}が極まり、試合はあっという間に終わった。',
+'{M}が出鼻をくじかれた。そのまま{G}。実力差を、残酷なまでに見せつけられた。'],
+squashWin: [
+'{M}の圧が一方的に続く。{O}には、反撃の糸口すら見えない。',
+'実力差は明らかだった。{M}は全ての局面で{O}を上回り続けた。',
+'{M}の攻めが一方的に続く。{O}は防戦一方で、自分の形を作れない。'],
+squashLose: [
+'{O}の圧が一方的に続く。{M}には、反撃の糸口すら見えない。',
+'実力差は明らかだった。{M}は全ての局面で{O}に上回られ続けた。',
+'{O}の攻めが一方的に続く。{M}は防戦一方で、自分の形を作れない。'],
+grind: [
+'グラウンドの攻防が続く。ポジションの取り合いは、地味だが一寸の差が命取りになる。',
+'両者とも呼吸が荒い。関節の掛け合い、逃げ合い。技術の削り合いが続いている。',
+'{M}も{O}も、汗だくで組み合い続ける。決め手のない時間が、体力を確実に奪っていく。',
+'長いグラウンド戦。観客の息を呑む音だけが、会場に響いている。',
+'体勢が何度も入れ替わる。どちらも決めきれない。だが疲労は、確実に蓄積していた。',
+'関節の攻防は泥仕合の様相を呈してきた。ここからは、技術と根性の総力戦だ。'],
+turn: [
+'だが{M}は、まだ諦めていない。{O}の攻めのリズムの乱れを、見逃さなかった。',
+'押され続けた{M}。だが下からの狙いは、一度も消えていなかった。',
+'{O}の圧が一瞬緩んだ。その隙に、{M}が体勢を入れ替えた。']
+},
+death: {
+intro: [
+'ゴング。だが、戦いはリングの中だけでは終わらない。観客の悲鳴と歓声が、最初から交じり合っていた。',
+'ゴングと同時に場外の気配。イス、有刺鉄線、そして客席――全部が凶器になる場所で、試合が始まった。',
+'ゴング。有刺鉄線のきらめきが、照明に光る。今夜も、血と汗の匂いがする試合になる。',
+'入場ゲートから、既に客席は異様な熱気。デスマッチの夜は、始まる前から始まっている。',
+'ゴングと同時に両者が場外へなだれ込んだ。戦場は、リングの外に広がっていた。',
+'レフェリーの制止など、誰も聞いていない。ゴングが、無法地帯の開幕を告げた。'],
+atk: [
+'{M}の{W}！　有刺鉄線が軋む音が、会場に響いた。',
+'場外で{M}がイスを掴んだ。振り下ろす一撃に、客席から悲鳴が上がる。',
+'{M}が{O}を場外に投げ落とした。コンクリートの床に、重い音がした。',
+'{M}の{W}が{O}を捉えた。流血しながらも、{O}は笑っている。デスマッチの狂気だ。',
+'{M}が有刺鉄線に{O}を押し付けた。鉄線の食い込む音に、客席が沸き上がる。',
+'場外乱闘。{M}の{W}が炸裂し、{O}は鉄柵にもたれかかった。',
+'{M}、凶器を手にした。振り下ろすたびに、会場の悲鳴と歓声が交じり合う。'],
+def: [
+'{O}の{W}！　{M}の体が、有刺鉄線に沈んだ。',
+'{O}が凶器を手にした。{M}は間一髪でかわしたが、額から血が流れている。',
+'場外の攻防で{O}が主導権を握った。{M}は鉄柵に叩きつけられ、うずくまった。',
+'{O}の{W}。{M}の体に、赤い線が何本も走った。',
+'{O}に有刺鉄線へ投げ込まれた{M}。起き上がるたびに、鉄線が体に食い込んだ。',
+'{O}の猛攻。{M}は場外の床に転がり、客席の手が届く場所で倒れ伏した。',
+'流血は{M}の方が激しい。{O}は容赦なく、傷口を狙い続けた。'],
+climaxWin: [
+'{O}の{G}！　カウント……2！　{M}、血まみれのまま肩を上げた。会場が爆発した。',
+'{O}の{G}が決まったか――だが{M}は、執念でロープに手を伸ばした。',
+'決まったと思った{G}。だが{M}は流血しながらも跳ね返した。デスマッチの意地だ。',
+'カウント2.9！　{M}が返した。{O}の顔に、信じられないという表情が浮かんだ。',
+'{O}の{G}を、{M}は紙一重で逃れた。体はボロボロでも、目はまだ死んでいない。'],
+climaxLose: [
+'{M}の{F}！　カウント……2！　{O}が跳ね返した。あと一歩が、届かない。',
+'{M}の{F}が決まったかに見えた。だが{O}は血まみれのまま、最後の力で返した。',
+'カウント2.9で{O}が返した。{M}は天を仰いだ。この一歩の差が、あまりに遠い。',
+'{F}！　場内は総立ち。だが{O}の肩は、カウント3の直前に上がっていた。',
+'あと一押し。だが{M}の{F}は、{O}の狂気に跳ね返された。'],
+finishWin: [
+'{F}で勝利！　血と汗にまみれても、最後に立っていたのは{M}だった。',
+'最後は{F}。カウント3。{M}は流血しながら、両腕を天に突き上げた。',
+'{F}が決め手になった。{O}は動けない。デスマッチの夜に、{M}の名前が残った。',
+'決着は{F}。客席の狂乱が、{M}を英雄として迎えていた。',
+'{F}！　ボロボロの体で掴んだ勝利。だがその輝きは、本物だった。',
+'最後まで立っていたのは{M}だった。{F}で、凄惨な攻防に幕が下りた。'],
+finishLose: [
+'敗れた。{O}の{G}の前に、{M}は沈んだ。担架の上で、遠く客席の声を聞いた。',
+'{O}の{G}が決め手になった。{M}は血まみれのまま、立ち上がれなかった。',
+'カウント3。{M}はマットに倒れ伏し、しばらく動けなかった。',
+'最後は{G}。デスマッチの代償を、全身で払う敗北だった。',
+'{O}の狂気の前に、{M}の意地もここまでだった。敗北。',
+'決め手は{G}。{M}は医務室へ運ばれながら、悔しさを噛み締めた。'],
+finishDraw: [
+'両者、血まみれで動けなくなった。レフェリーが試合を止めた。勝敗を超えた夜だった。',
+'時間切れ。両者とも満身創痍。客席からは、割れんばかりの拍手が送られた。'],
+suddenWin: [
+'{O}の凶器の一撃をかわした{M}が、そのまま丸め込んだ！　カウント3！　あっけない幕切れに、会場が騒然となる。',
+'場外の攻防の最中、{M}が一瞬の隙を突いて{F}。そのまま3カウントが入った。',
+'カウンターの{F}！　流血戦が、一瞬で終わった。'],
+suddenLose: [
+'{M}の凶器の一撃は空を切った。その隙を、{O}が見逃すはずがなかった。丸め込まれて3カウント。',
+'決まったと思った{F}は紙一重でかわされた。逆に{G}を浴びて、{M}は沈んだ。',
+'{O}のカウンターが全てを終わらせた。{M}は起き上がっても、まだ信じられない顔をしていた。'],
+squashWin: [
+'{M}の攻めが一方的に続く。{O}は凶器を手にする暇すら与えられない。',
+'実力差は明らかだった。{M}は{O}を、リングの内外で圧倒し続けた。',
+'{M}の猛攻に、{O}は為す術がない。デスマッチのリングで、力の差が露わになった。'],
+squashLose: [
+'{O}の攻めが一方的に続く。{M}は凶器を手にする暇すら与えられない。',
+'実力差は明らかだった。{M}は{O}に、リングの内外で圧倒され続けた。',
+'{O}の猛攻に、{M}は為す術がない。デスマッチのリングで、力の差が露わになった。'],
+grind: [
+'両者とも流血し、動きが重くなっていく。それでも凶器を手放そうとしない。',
+'長い場外戦。両者の体は傷だらけで、客席の熱だけが上がり続けている。',
+'{M}も{O}も、満身創痍。それでも目だけは、相手を捉え続けていた。',
+'消耗戦の様相。ここからは、痛みに耐える覚悟の勝負だ。',
+'両者の体力が底を見せ始めた。だがデスマッチに、引くという選択肢はない。'],
+turn: [
+'だが{M}は、まだ目が死んでいない。血で霞む視界の先に、{O}の隙を見た。',
+'{M}が最後の力を振り絞り、流れを掴み返した。客席の声援が、一気に膨れ上がる。',
+'ここまで痛めつけられた{M}。だが最後の最後に、眠っていた狂気が目を覚ました。']
+}
+};
+// 種別専用の導入・決着文（王座戦／防衛戦／抗争戦／対抗戦／引退試合／VT）
+var BEAT_KIND = {
+titleIntro: [
+'ゴング。懸かっているのは、{T}のベルト。リングの空気が、普段の試合とはまるで違う。',
+'王座戦のゴングが鳴った。勝てば頂点、負ければ全てを失う一戦だ。',
+'ベルトを懸けた一戦。入場の時点で、会場の熱は最高潮に達していた。'],
+defenseIntro: [
+'王座防衛戦のゴング。王者として迎え撃つ一戦。ベルトの重さが、肩にのしかかる。',
+'防衛戦。挑戦者の目は、ベルトしか見ていない。王者{M}は、それを正面から受け止めた。',
+'王者のリングに、挑戦者が上がってきた。{T}を守る戦いが始まる。'],
+titleFinishWin: [
+'{F}で勝利！　王座戦の重圧の中で、{M}が最高の結果を掴んだ。',
+'最後は{F}。ベルトを懸けた戦いは、{M}の勝利で幕を閉じた。',
+'{F}が決め手。王座戦にふさわしい激闘を、{M}が制した。'],
+titleFinishLose: [
+'敗れた。ベルトは遠かった。{O}の{G}の前に、{M}の挑戦は終わった。',
+'{O}の{G}が決め手に。王座には、あと一歩届かなかった。',
+'カウント3。王座戦の厳しさを、{M}は全身で味わった。'],
+feudIntro: [
+'ゴング。因縁の相手、{O}との一戦。客席の空気も、普段とは違う熱を持っている。',
+'抗争戦のゴング。{O}との因縁に、決着をつける時が来た。',
+'向き合った瞬間、言葉は要らなかった。{M}と{O}の間には、積もった因縁だけがあった。'],
+feudFinishWin: [
+'{F}で勝利！　因縁の相手に、リングの上で答えを出した。',
+'最後は{F}。{O}との因縁に、ひとまずの決着がついた。',
+'{F}が決め手。抗争の行方はまだ分からない。だが今夜は{M}の夜だった。'],
+feudFinishLose: [
+'敗れた。{O}の{G}の前に沈み、因縁はさらに深くなった。',
+'{O}の{G}が決め手に。因縁の決着は、持ち越しになった。',
+'カウント3。{M}の悔しさが、抗争をさらに燃え上がらせる。'],
+interpromIntro: [
+'ゴング。団体の看板を背負う対抗戦。負ければ、団体の格が問われる一戦だ。',
+'対抗戦のゴングが鳴った。{M}の背中には、団体全員の視線があった。',
+'団体の誇りを懸けた一戦。客席の熱も、声援の質も、普段とは違う。'],
+interpromFinishWin: [
+'{F}で勝利！　団体の看板を守り切った。控室では、仲間たちが待っていた。',
+'最後は{F}。対抗戦の大一番を制し、{M}は団体の誇りを証明した。',
+'{F}が決め手。{O}を下し、{M}は対抗戦の主役になった。'],
+interpromFinishLose: [
+'敗れた。{O}の{G}の前に沈み、団体の看板を守れなかった。',
+'{O}の{G}が決め手に。対抗戦の厳しさを、{M}は全身で味わった。',
+'カウント3。控室に戻る{M}を、誰も責めなかった。だが悔しさは、消えなかった。'],
+retireFinishWin: [
+'{F}で有終の勝利！　最後のリングで、{M}は全てを出し切った。',
+'最後は{F}。引退試合を勝利で飾り、{M}は満員の拍手に包まれた。'],
+retireFinishLose: [
+'敗れた。だが{M}の戦いぶりに、会場中が総立ちで拍手を送った。悔いのない、最後のリングだった。',
+'{O}の{G}で敗れた。それでも、最後まで自分のプロレスを貫いた{M}に、惜しみない拍手が降り注いだ。'],
+vtFinishWin: [
+'{F}で一本！　真剣勝負のリングで、プロレスラーの意地を見せた。',
+'最後は{F}。異種格闘技のリングで、{M}がプロレスの強さを証明した。',
+'{F}が極まった。プロレスラーが、真剣勝負の場で勝った。']
+};
+function chooseBeatSkeleton(fam, kind, win, draw, quality, diff) {
+if (draw) return 'attrition';
+var favWin = (diff > 0) === win; // 勝者が格上か
+if (fam === 'shoot') {
+if (Math.abs(diff) >= 16 && favWin && R() < 0.8) return 'quick';
+if (quality >= 75 && R() < 0.75) return 'long';
+if (quality <= 32 && R() < 0.4) return 'sudden';
+return 'standard';
+}
+if (Math.abs(diff) >= 18 && favWin && R() < 0.75) return 'squash';
+if (win && diff <= -6 && R() < 0.7) return 'comeback';
+if (!win && diff >= 8 && R() < 0.5) return 'sudden';
+if (quality >= 82 && R() < 0.7) return 'peaks';
+if (quality >= 70 && Math.abs(diff) <= 8 && R() < 0.4) return 'attrition';
+if (quality <= 32 && R() < 0.45) return 'sudden';
+return 'standard';
+}
+function matchBeats(st, opp, kind, win, draw, quality, opts) {
+opts = opts || {};
 var me = st.player, my = me.name, op = opp.name;
 var style = kind === 'vt'? 'ukei': (PROMOS[st.promotionId] || {}).style;
 var fam = kind === 'vt' || style === 'ukei'? 'shoot': style === 'death'? 'death': 'std';
+var F = BEAT_POOLS[fam];
 var pool = finisherPool(st, kind);
 var fin = pick(pool[bestTech(me.stats)]);
 var opFin = pick(pool[bestTech(opp.stats)]);
 function mv() { return pick(pool[pick(['stand', 'throw', 'ground', 'pow', 'spd'])]); }
+function fill(t) {
+var s = String(t).split('{M}').join(my).split('{O}').join(op)
+.split('{F}').join(fin).split('{G}').join(opFin)
+.split('{T}').join((PROMOS[st.promotionId] || {}).title || '王座');
+while (s.indexOf('{W}') >= 0) s = s.replace('{W}', mv());
+return s;
+}
+if (!st.recentBeats) st.recentBeats = [];
+var usedHere = {};
+function take(p) {
+if (!p ||!p.length) return '';
+var txt = '', tries = 0;
+do { txt = fill(pick(p)); tries++; }
+while (tries < 7 && (usedHere[txt] || st.recentBeats.indexOf(txt) >= 0));
+usedHere[txt] = true;
+return txt;
+}
+function line(p, shake) { return { t: take(p), shake:!!shake }; }
+// 骨格の選択（実力差は勝敗決定と同じ総合力で測る。王座戦の補正も合わせる）
+var diff = composite(me.stats, style) - composite(opp.stats, style);
+if (kind === 'title') diff -= 7;
+var skel = chooseBeatSkeleton(fam, kind, win, draw, quality, diff);
 var B = [];
 B.push({ t: '対 ' + op, shake: false });
-// 導入
-if (fam === 'shoot') B.push({ t: pick([
-'ゴング。両者、低い姿勢のまま距離を測る。張り詰めた沈黙が、アリーナを支配した。',
-'ゴングと同時に、静かな火花が散った。派手な動きはない。だが一瞬の油断が命取りになる。',
-'向き合った瞬間、空気が変わった。触れれば関節、離れれば打撃。神経の削り合いが始まる。']), shake: false });
-else if (fam === 'death') B.push({ t: pick([
-'ゴング。だが、戦いはリングの中だけでは終わらない。観客の悲鳴と歓声が、最初から交じり合っていた。',
-'ゴングと同時に場外の気配。イス、有刺鉄線、そして客席――全部が凶器になる場所で、試合が始まった。']), shake: false });
-else B.push({ t: pick([
-'ゴング！　リングの中央で睨み合い、様子見の探り合いが始まった。',
-'ゴング。ロックアップから力比べ。客席が、静かに熱を持ち始める。',
-'ゴング！　先に仕掛けたのはどちらか――会場の視線がリングに集まった。']), shake: false });
-// 攻防の往復（本数＝質に連動）
+var introPool = F.intro;
+if (kind === 'title') introPool = BEAT_KIND.titleIntro;
+else if (opts.defense) introPool = BEAT_KIND.defenseIntro;
+else if (kind === 'feud') introPool = BEAT_KIND.feudIntro;
+else if (kind === 'interprom') introPool = BEAT_KIND.interpromIntro;
+B.push(line(introPool, false));
+function ex(mine) { return line(mine? F.atk: F.def, false); }
+function exchanges(n) { var first = R() < 0.5; for (var i = 0; i < n; i++) B.push(ex((i % 2 === 0) === first)); }
+function climax() { B.push(line(win? F.climaxWin: F.climaxLose, true)); }
+function finish() {
+var p;
+if (draw) p = F.finishDraw;
+else if (kind === 'title') p = win? BEAT_KIND.titleFinishWin: BEAT_KIND.titleFinishLose;
+else if (kind === 'interprom') p = win? BEAT_KIND.interpromFinishWin: BEAT_KIND.interpromFinishLose;
+else if (kind === 'feud') p = win? BEAT_KIND.feudFinishWin: BEAT_KIND.feudFinishLose;
+else if (kind === 'retirement') p = win? BEAT_KIND.retireFinishWin: BEAT_KIND.retireFinishLose;
+else if (kind === 'vt' && win) p = BEAT_KIND.vtFinishWin;
+else p = win? F.finishWin: F.finishLose;
+B.push(line(p,!draw));
+}
+if (skel === 'squash') { // 秒殺・圧勝：支配の文＋攻め1本＋決着
+B.push(line(win? F.squashWin: F.squashLose, false));
+B.push(ex(win));
+finish();
+} else if (skel === 'quick') { // シュートの早い一本
+B.push(ex(win));
+B.push(line(win? F.quickWin: F.quickLose, true));
+} else if (skel === 'sudden') { // あっけない決着：山場なしにふっと終わる
+exchanges(ri(1, 2));
+B.push(line(win? F.suddenWin: F.suddenLose, true));
+} else if (skel === 'comeback') { // 劣勢逆転：押され続け、最後にひっくり返す
+for (var ci = 0; ci < 3; ci++) B.push(ex(false));
+B.push(line(F.turn, false));
+climax();
+finish();
+} else if (skel === 'peaks') { // 山場連続：両者の決め技が何度も返される
+exchanges(2);
+B.push(line(F.climaxLose, true));
+B.push(ex(win));
+B.push(line(F.climaxWin, true));
+finish();
+} else if (skel === 'attrition') { // 消耗戦：疲弊の文を挟む長い試合
+var na = ri(4, 6);
+for (var ai = 0; ai < na; ai++) {
+if (ai % 2 === 1) B.push(line(F.grind, false));
+else B.push(ex(ai % 4 === 0));
+}
+if (!draw && R() < 0.5) climax();
+finish();
+} else if (skel === 'long') { // シュートの長いグラウンド戦
+B.push(line(F.grind, false));
+exchanges(2);
+B.push(line(F.grind, false));
+B.push(ex(win));
+if (!draw) climax();
+finish();
+} else { // standard
 var nEx = quality >= 85? 5: quality >= 70? 4: quality >= 50? 3: 2;
-var myTurn = R() < 0.5;
-for (var i = 0; i < nEx; i++) {
-var mine = (i % 2 === 0) === myTurn;
-if (fam === 'shoot') {
-B.push({ t: mine? pick([
-op + 'のタックルをスプロールで切った' + my + '。すかさずバックを狙うが、' + op + 'も体を入れ替える。',
-my + 'の' + mv() + 'が入った。' + op + 'の動きが、一瞬止まった。',
-'グラウンドの攻防。' + my + 'が' + mv() + 'を狙うが、' + op + 'は冷静にエスケープした。',
-my + 'の打撃が' + op + 'の顔面をかすめた。距離の支配権が、少しずつ動き始める。']):
-pick([
-op + 'の' + mv() + 'が深く入った。' + my + 'はロープに手を伸ばし、間一髪でブレイクに持ち込んだ。',
-'組み際の攻防で' + op + 'が上を取った。' + my + 'は下から関節を狙い、辛うじて凌ぐ。',
-op + 'のプレッシャーが増していく。' + my + 'は受けに回りながら、カウンターの隙を窺った。',
-op + 'の' + mv() + '。会場がどよめいた。だが' + my + 'は、まだ目が死んでいない。']), shake: false });
-} else if (fam === 'death') {
-B.push({ t: mine? pick([
-my + 'の' + mv() + '！　有刺鉄線が軋む音が、会場に響いた。',
-'場外で' + my + 'がイスを掴んだ。振り下ろす一撃に、客席から悲鳴が上がる。',
-my + 'が' + op + 'を場外に投げ落とした。コンクリートの床に、重い音がした。']):
-pick([
-op + 'の' + mv() + '！　' + my + 'の体が、有刺鉄線に沈んだ。',
-op + 'が凶器を手にした。' + my + 'は間一髪でかわしたが、額から血が流れている。',
-'場外の攻防で' + op + 'が主導権を握った。' + my + 'は鉄柵に叩きつけられ、うずくまった。']), shake: i === nEx - 1 });
-} else {
-B.push({ t: mine? pick([
-my + 'の' + mv() + '！　' + op + 'が大きくよろけた。客席が沸く。',
-'攻める' + my + '。' + mv() + 'の連打で、' + op + 'をロープ際まで追い込んだ。',
-my + 'が流れを掴んだ。' + op + 'の攻めを読み切り、' + mv() + 'で切り返した。']):
-pick([
-op + 'の' + mv() + '！　' + my + 'はカウント2で何とか返した。',
-op + 'の攻めが止まらない。' + my + 'は防戦一方で、ロープに縋る場面が増えていく。',
-'流れは' + op + '。' + mv() + 'を浴びた' + my + 'が、膝をついた。会場にざわめきが広がる。']), shake: false });
+exchanges(nEx);
+if (!draw) climax();
+finish();
 }
-}
-// 終盤の山場（ニアフォール／極め際）
-if (!draw) {
-if (win) B.push({ t: fam === 'shoot'?
-op + 'の' + opFin + 'が極まりかけた――だが' + my + 'は最後の力で体を捻り、エスケープした。流れが、決定的に変わった。':
-op + 'の' + opFin + '！　カウント……2！　' + my + '、間一髪で肩を上げた。会場が爆発した。', shake: true });
-else B.push({ t: fam === 'shoot'?
-my + 'の' + fin + 'が入ったかに見えた。だが' + op + 'は紙一重で外し、カウンターの体勢に入った。':
-my + 'の' + fin + '！　カウント……2！　' + op + 'が跳ね返した。あと一歩が、届かない。', shake: true });
-}
-// 決着
-if (draw) B.push({ t: '時間切れのゴング。決着はつかなかった。だが、両者の意地は客席に届いていた。', shake: false });
-else if (win) B.push({ t: fin + 'で勝利！　' + (kind === 'vt'? '真剣勝負のリングで、プロレスラーの意地を見せた。': 'リングの上で、自分のプロレスを貫いた。'), shake: true });
-else B.push({ t: '敗れた。' + op + 'の' + opFin + 'の前に沈んだ。', shake: true });
+// 直近の使用文を記録し、次の試合以降の重複回避に使う
+B.forEach(function (b) { st.recentBeats.push(b.t); });
+if (st.recentBeats.length > 16) st.recentBeats = st.recentBeats.slice(-16);
+B.skeleton = skel;
 return B;
 }
 // ---------- 汎用対戦相手（無名の新人／無名の外国人選手） ----------
@@ -675,6 +1053,73 @@ if (ama && R() < 0.10) {
 st.pendingNomination = true;
 out.notices.push({ kind: 'nomination', title: '象徴からの指名', text: '「プロレスは最強だ。真日本こそ最強だ」――象徴の思想のもと、異種格闘技戦への出場者に、お前の名前が挙がった。受けるか、断るか。'});
 }
+}
+
+// ---------- 対抗戦と「断れない試合」（必須試合キュー） ----------
+// 他団体との試合は、文脈（史実の対抗戦・代表選出イベント）がある形でだけ入れる。
+// 代表に選ばれた試合は断れない：st.pendingMandatory に積み、UIは出場ボタンだけを出す。
+// 後から他の必須試合でも使い回せるよう、キューは {kind:'interprom', oppPromo, fanMult} の形に汎用化してある。
+function rivalOf(pid) { return (g.PW_RIVALS || {})[pid] || null;}
+function pickInterpromOpponent(st, pid) {
+var roster = rosterOf(st, pid);
+if (!roster.length) return null;
+var champName = st.champions[pid];
+if (champName && champName!== 'PLAYER') {
+var c = roster.filter(function (w) { return w.name === champName;});
+if (c.length) return c[0];
+}
+var ace = roster.filter(function (w) { return w.ace;});
+if (ace.length) return ace[0];
+return weightedWrestler(roster, (PROMOS[st.promotionId] || {}).style || 'oudou');
+}
+function queueMandatory(st, out, m, notice) {
+st.pendingMandatory = m;
+out.notices.push(notice);
+pushHistory(st, '【' + notice.title + '】' + PROMOS[m.oppPromo].name + 'との対抗戦の代表に選ばれた。断る道はない。');
+}
+// 1995年10月「真日本対UFW全面対抗戦」の当事者化。
+// デビュー済みなら代表戦（断れない試合）、新弟子なら会場で見届ける側の物語イベント。
+// ゲーム開始が1995年4月・新弟子期間10ヶ月のため、通常は新弟子側が発火する。
+function checkInterprom95(st, out) {
+if (st.date.y!== 1995 || st.date.m!== 10) return;
+if (st.promotionId!== 'shinnihon' && st.promotionId!== 'ufw') return;
+if (!st.firedSpot) st.firedSpot = {};
+if (st.firedSpot.pw_taikou95) return;
+st.firedSpot.pw_taikou95 = true;
+var rival = st.promotionId === 'shinnihon'? 'ufw': 'shinnihon';
+if (st.phase === 'active' &&!st.pendingMandatory && st.player.injury === 0 && rosterOf(st, rival).length) {
+var txt = st.promotionId === 'shinnihon'?
+'東京ドーム、真日本対UFWインターナショナルの全面対抗戦。その代表の一人に、お前の名前が挙がった。王道の看板と団体の意地を背負う一戦だ。選ばれた以上、断る道はない。':
+'東京ドーム、真日本プロレスとの全面対抗戦。その代表の一人に、お前の名前が挙がった。「最強」の看板を背負う一戦だ。選ばれた以上、断る道はない。';
+queueMandatory(st, out, { kind: 'interprom', id: 'taikou95', oppPromo: rival, fanMult: 2.6, title: '全面対抗戦・代表戦' },
+{ kind: 'mandatory', mandatoryId: 'taikou95', title: '全面対抗戦――代表に選ばれた', text: txt });
+return;
+}
+// 新弟子：見届ける側
+var watch = st.promotionId === 'shinnihon'?
+'東京ドーム。真日本対UFWインターナショナルの全面対抗戦を、新弟子のお前は会場の設営と雑用をこなしながら、リングサイドのすぐ近くで見た。メインでは武藤啓司が高田伸彦を破り、真日本が5勝3敗で勝ち越した。6万人の地鳴りのような歓声が、腹の底に響いた。――いつか自分も、あのリングの真ん中に立つ。そう思わずにはいられない夜だった。':
+'東京ドーム。真日本プロレスとの全面対抗戦を、新弟子のお前はセコンドの手伝いをしながら見つめた。結果は真日本の5勝3敗。メインでは大将・高田伸彦が武藤啓司に敗れた。控室に戻る先輩たちの、誰も口を開かない重い空気。「最強」を掲げる団体の現実を、デビュー前の体に刻み込んだ夜だった。';
+var fx = st.promotionId === 'shinnihon'? { stats: { brain: 1, cha: 1 }}: { stats: { brain: 2 }};
+var res = applyMonthlyFx(st, fx);
+var body = watch;
+if (res.notes.length) body += '\n（' + res.notes.join('、') + '）';
+out.notices.push({ kind: 'taikouWatch', title: '東京ドームの全面対抗戦', text: body });
+pushHistory(st, '東京ドームの全面対抗戦を、新弟子として間近で見届けた。');
+}
+// 汎用の対抗戦スポット：全面対抗戦が組まれ、団体の代表に選ばれる（キャリアで1回まで・断れない）
+function rollInterprom(st, out) {
+if (st.phase!== 'active' || st.pendingMandatory || st.mustTransfer) return;
+if (!st.firedSpot) st.firedSpot = {};
+if (st.firedSpot.pw_taikou_generic) return;
+var rival = rivalOf(st.promotionId);
+if (!rival || st.dissolved[rival]) return;
+if (st.player.fans < 1500 || st.player.injury > 0) return;
+if (!rosterOf(st, rival).length) return;
+if (R() >= 0.07) return;
+st.firedSpot.pw_taikou_generic = true;
+var txt = PROMOS[rival].name + 'との全面対抗戦が組まれ、' + PROMOS[st.promotionId].name + 'の代表に選ばれた。団体の看板を背負う大一番だ。この指名に、断るという選択肢はなかった。';
+queueMandatory(st, out, { kind: 'interprom', id: 'taikouGen', oppPromo: rival, fanMult: 2.2, title: '全面対抗戦・代表戦' },
+{ kind: 'mandatory', mandatoryId: 'taikouGen', title: '全面対抗戦――代表に選ばれた', text: txt });
 }
 
 // ---------- 月末ランダムイベント ----------
@@ -954,8 +1399,8 @@ if (st.feud) kind = 'feud';
 var wasChamp = st.player.isChampion;
 var defense = wasChamp && kind === 'normal' && R() < 0.15;
 if (defense) { var droster = rosterOf(st, st.promotionId); if (droster.length) opp = weightedWrestler(droster, PROMOS[st.promotionId].style); }
-var res = resolveMatch(st, opp, kind);
-out.lines = res.lines; out.beats = res.beats;
+var res = resolveMatch(st, opp, kind, defense? { defense: true }: null);
+out.lines = res.lines; out.beats = res.beats; out.skeleton = res.skeleton;
 if (defense) {
 out.lines.splice(1, 0, '（王座防衛戦）');
 if (res.win) { st.player.titleDefenses++; out.lines.push('王座を防衛した！（防衛' + st.player.titleDefenses + '回）');}
@@ -989,7 +1434,7 @@ champName = champ.name;
 }
 st.player.lastTitleAbs = abs;
 var r2 = resolveMatch(st, champ, 'title');
-out.lines = r2.lines; out.beats = r2.beats;
+out.lines = r2.lines; out.beats = r2.beats; out.skeleton = r2.skeleton;
 if (vacant) out.lines.splice(1, 0, '（空位の' + promo.title + '王座決定戦）');
 if (r2.win) {
 st.champions[st.promotionId] = 'PLAYER';
@@ -1025,6 +1470,20 @@ var r3 = resolveMatch(st, scaled, 'vt');
 out.lines = r3.lines; out.beats = r3.beats;
 if (r3.win) { st.player.vtWins++; pushHistory(st, '異種格闘技戦で ' + vopp.name + ' に勝利。');}
 else { st.player.vtLosses++; pushHistory(st, '異種格闘技戦で ' + vopp.name + ' に敗北。');}
+consume(); break;
+}
+case 'mandatory': {
+// 断れない必須試合（対抗戦の代表選出など）。pendingMandatory を消化して試合を行う
+var pm = st.pendingMandatory;
+if (!pm) { out.lines = ['予定されている必須試合はない。']; break;}
+if (st.phase!== 'active') { out.lines = ['今は出場できない。']; break;}
+if (st.player.injury > 0) { out.lines = ['怪我で欠場中だ。回復するまで代表戦は延期される。']; break;}
+st.pendingMandatory = null;
+var mopp = pickInterpromOpponent(st, pm.oppPromo) || genericOpponent(st, 'foreigner');
+var rm = resolveMatch(st, mopp, pm.kind || 'interprom', { fanMult: pm.fanMult });
+out.lines = rm.lines; out.beats = rm.beats; out.skeleton = rm.skeleton;
+out.lines.push('（' + PROMOS[pm.oppPromo].name + 'との対抗戦・代表戦）');
+pushHistory(st, PROMOS[pm.oppPromo].name + 'との対抗戦（代表戦）。対 ' + mopp.name + '、' + (rm.win? '勝利': rm.draw? '引き分け': '敗北') + '。');
 consume(); break;
 }
 case 'vtAccept': {

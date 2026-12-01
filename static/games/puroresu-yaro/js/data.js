@@ -90,6 +90,18 @@ var PW_PROMOTIONS = {
 };
 var PW_PROMOTION_ORDER = ['shinnihon', 'zennihon', 'ufw', 'rings', 'pancrase', 'fujihara', 'fwm', 'wra', 'michinoku', 'wfw', 'clml'];
 
+// 対抗戦のライバル関係（団体ID→対戦相手の団体ID）。イベントとしての対抗戦でのみ使う。
+// 真日本↔UFWは1995年の全面対抗戦の構図。善日本↔WRAは外征型インディーが王道に乗り込む構図。
+// FWM↔みちのぐは大仁田とサスケの抗争の構図。藤腹組はU系の系譜の古巣・UFWを相手に取る。
+// 海外2団体（wfw/clml）は対抗戦の対象外。
+var PW_RIVALS = {
+  shinnihon: 'ufw', ufw: 'shinnihon',
+  zennihon: 'wra', wra: 'zennihon',
+  rings: 'pancrase', pancrase: 'rings',
+  fujihara: 'ufw',
+  fwm: 'michinoku', michinoku: 'fwm'
+};
+
 // 学生時代（選択で初期ステが決まる）
 var PW_BACKGROUNDS = {
   furyou: {

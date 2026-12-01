@@ -118,7 +118,7 @@ return '<div class="kv">' +
 
 // ---------- 通知（情報系は場面の下にカード、判断系はポップアップへ） ----------
 function isDecision(n) {
-return!!(n.splitChoice || n.kind === 'nomination' || n.kind === 'mexicoChoice' || n.kind === 'monthlyChoice' || n.kind === 'spotChoice' || n.mustTransfer);
+return!!(n.splitChoice || n.kind === 'nomination' || n.kind === 'mandatory' || n.kind === 'mexicoChoice' || n.kind === 'monthlyChoice' || n.kind === 'spotChoice' || n.mustTransfer);
 }
 function noticeCardHTML(n) {
 return '<div class="notice' + (n.kind === 'world'? ' world': '') + (n.kind === 'debut'? ' debut': '') + '"><div class="n-title">' + esc(n.title || 'ニュース') + '</div>' + esc(n.text || '') + '</div>';
@@ -396,6 +396,8 @@ var splitN = findNotice(function (n) { return n.splitChoice;});
 if (splitN || S.pendingSplit) return { type: 'split', notice: splitN};
 var nomN = findNotice(function (n) { return n.kind === 'nomination';});
 if (nomN || S.pendingNomination) return { type: 'nomination', notice: nomN};
+var manN = findNotice(function (n) { return n.kind === 'mandatory';});
+if (manN || S.pendingMandatory) return { type: 'mandatory', notice: manN};
 var mexN = findNotice(function (n) { return n.kind === 'mexicoChoice';});
 if (mexN || S.mexicoChoicePending) return { type: 'mexico', notice: mexN};
 var mtN = findNotice(function (n) { return n.mustTransfer;});
@@ -435,6 +437,10 @@ btns = '<button class="primary" onclick="PWUI.split(false)">団体に残る</but
 title = esc((pop.notice && pop.notice.title) || '象徴からの指名');
 text = esc((pop.notice && pop.notice.text) || '「プロレスは最強だ。真日本こそ最強だ」――象徴の思想のもと、異種格闘技戦への出場者に、お前の名前が挙がった。受けるか、断るか。');
 btns = '<button class="primary" onclick="PWUI.act({type:\'vtAccept\'})">指名を受ける</button><button class="ghost" onclick="PWUI.refuseNom()">断る</button>';
+} else if (pop.type === 'mandatory') {
+title = esc((pop.notice && pop.notice.title) || '全面対抗戦――代表に選ばれた');
+text = esc((pop.notice && pop.notice.text) || '団体の代表に選ばれた。団体の看板を背負う一戦だ。この指名に、断るという選択肢はない。');
+btns = '<button class="primary" onclick="PWUI.act({type:\'mandatory\'})">代表戦に出場する</button>';
 } else if (pop.type === 'mexico') {
 title = esc((pop.notice && pop.notice.title) || 'メキシコでの半年が過ぎた');
 text = esc((pop.notice && pop.notice.text) || 'アレナで名前を覚えられ始めた。メキシコに残るか、日本へ逆輸入されるか。進路を選ぶ時が来た。');
@@ -533,6 +539,8 @@ if (S.date && S.date.t > 1) S.date.t = 1; // 中旬のある旧セーブは下�
 if (S.player.hpNow == null) S.player.hpNow = S.player.stats.hp; // HPは満タンで補完
 if (S.firedSpot === undefined) S.firedSpot = {};
 if (S.pendingSpot === undefined) S.pendingSpot = null;
+if (S.pendingMandatory === undefined) S.pendingMandatory = null; // 対抗戦の必須試合キュー
+if (!S.recentBeats) S.recentBeats = []; // 実況の重複回避用
 }
 ui.screen = 'game'; resetUiForGame(); render();
 },
@@ -596,11 +604,11 @@ ui.lastDateLabel = PWEngine.dateStr(S.date);
 var r = PWEngine.doAction(S, a);
 ui.statChanges = diffStats(before);
 if (a.type === 'vt' || a.type === 'vtAccept') ui.sceneOverride = artp('vt');
-if (a.type === 'title') ui.sceneOverride = artp('dome');
+if (a.type === 'title' || a.type === 'mandatory') ui.sceneOverride = artp('dome');
 if (r.lines && r.lines.some(function (l) { return l.indexOf('獲得した') >= 0;})) ui.sceneOverride = artp('belt');
 if (r.beats && r.beats.length) {
 ui._matchBeats = r.beats;
-ui._matchTitle = a.type === 'title'? '王座戦': (a.type === 'vt' || a.type === 'vtAccept')? '異種格闘技戦': '試合';
+ui._matchTitle = a.type === 'title'? '王座戦': a.type === 'mandatory'? '全面対抗戦・代表戦': (a.type === 'vt' || a.type === 'vtAccept')? '異種格闘技戦': '試合';
 }
 processResult(r);
 },
