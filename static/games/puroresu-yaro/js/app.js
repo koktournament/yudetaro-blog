@@ -110,22 +110,24 @@ return h + statsHTML();
 }
 function recordHTML() {
 var p = S.player, pr = promo();
-var champ = S.promotionId? S.champions[S.promotionId]: null;
+var tPid = S.promotionId === 'free'? 'bride': S.promotionId; // フリーが狙う王座はブライド王座
+var champ = tPid? S.champions[tPid]: null;
 return '<div class="kv">' +
 '<div><span>戦績</span><span>' + p.matches + '戦 ' + p.wins + '勝 ' + p.losses + '敗 ' + p.draws + '分</span></div>' +
 '<div><span>王座獲得</span><span>' + p.titlesWon + '回（防衛 ' + p.titleDefenses + '回）</span></div>' +
 '<div><span>VT戦績</span><span>' + p.vtWins + '勝 ' + p.vtLosses + '敗</span></div>' +
 ((p.brideWins || p.brideLosses)? '<div><span>ブライド戦績</span><span>' + (p.brideWins || 0) + '勝 ' + (p.brideLosses || 0) + '敗</span></div>': '') +
+((p.stageWins || p.stageLosses)? '<div><span>各地の舞台</span><span>' + (p.stageWins || 0) + '勝 ' + (p.stageLosses || 0) + '敗</span></div>': '') +
 '<div><span>ピーク人気</span><span>ファン ' + fans(p.peakFans) + '人</span></div>' +
 '<div><span>怪我の回数</span><span>' + p.injuryCount + '回</span></div>' +
-(pr? '<div><span>' + esc(pr.short) + 'の現王者</span><span>' + (champ === 'PLAYER'? '自分': esc(champ || '空位')) + '</span></div>': '') +
-(pr? '<div><span>王座挑戦の条件</span><span>ファン ' + fans(pr.titleGate) + '人</span></div>': '') +
+(pr? '<div><span>' + esc(PW_PROMOTIONS[tPid].short) + 'の現王者</span><span>' + (champ === 'PLAYER'? '自分': esc(champ || '空位')) + '</span></div>': '') +
+(pr? '<div><span>王座挑戦の条件</span><span>ファン ' + fans(pr.titleGate) + '人' + (S.promotionId === 'free'? '＋ブライド2勝': '') + '</span></div>': '') +
 '</div>';
 }
 
 // ---------- 通知（情報系は場面の下にカード、判断系はポップアップへ） ----------
 function isDecision(n) {
-return!!(n.splitChoice || n.uwfSplit || n.kind === 'mandatory' || n.kind === 'monthlyChoice' || n.kind === 'spotChoice' || n.kind === 'sceneChoice' || n.kind === 'brideOffer' || n.kind === 'quiz' || n.mustTransfer);
+return!!(n.splitChoice || n.uwfSplit || n.kind === 'mandatory' || n.kind === 'monthlyChoice' || n.kind === 'spotChoice' || n.kind === 'sceneChoice' || n.kind === 'brideOffer' || n.kind === 'stageOffer' || n.kind === 'quiz' || n.mustTransfer);
 }
 function noticeCardHTML(n) {
 return '<div class="notice' + (n.kind === 'world'? ' world': '') + (n.kind === 'debut'? ' debut': '') + '"><div class="n-title">' + esc(n.title || 'ニュース') + '</div>' + esc(n.text || '') + '</div>';
@@ -163,10 +165,14 @@ h += '<button onclick="PWUI.act({type:\'rest\'})">休養する</button>';
 return h;
 }
 // active
-h += '<button class="primary big" onclick="PWUI.act({type:\'match\'})">試合に出る' + (S.feud? '<span class="sub">抗争戦：' + esc(S.feud.target) + '（残り' + S.feud.left + '戦）</span>': '<span class="sub">勝敗と出来は別々に決まる。人気の動きは団体次第</span>') + '</button>';
+var matchSub = S.promotionId === 'free'? 'フリーは各地の舞台への参戦オファーで試合をする': S.promotionId === 'bride'? 'ブライドの試合はVTルール。勝敗が全てを決める': '勝敗と出来は別々に決まる。人気の動きは団体次第';
+h += '<button class="primary big" onclick="PWUI.act({type:\'match\'})">試合に出る' + (S.feud? '<span class="sub">抗争戦：' + esc(S.feud.target) + '（残り' + S.feud.left + '戦）</span>': '<span class="sub">' + matchSub + '</span>') + '</button>';
 h += '<button onclick="PWUI.panel(\'train\')">練習する</button>';
-if (!p.isChampion) h += '<button class="gold" ' + (p.fans >= pr.titleGate? '': 'disabled') + ' onclick="PWUI.act({type:\'title\'})">🏆 王座に挑戦<span class="sub">' + esc(pr.title) + '／条件：ファン' + fans(pr.titleGate) + '人（現在' + fans(p.fans) + '）</span></button>';
-if (!S.feud) h += '<button onclick="PWUI.panel(\'feud\')">🔥 抗争を始める<span class="sub">相手を選んで3戦の抗争へ</span></button>';
+if (!p.isChampion) {
+if (S.promotionId === 'free') h += '<button class="gold" ' + ((p.fans >= pr.titleGate && (p.brideWins || 0) >= 2)? '': 'disabled') + ' onclick="PWUI.act({type:\'title\'})">🏆 ブライド王座に挑戦<span class="sub">条件：ファン' + fans(pr.titleGate) + '人＋ブライド2勝（現在' + fans(p.fans) + '人・' + (p.brideWins || 0) + '勝）</span></button>';
+else h += '<button class="gold" ' + (p.fans >= pr.titleGate? '': 'disabled') + ' onclick="PWUI.act({type:\'title\'})">🏆 王座に挑戦<span class="sub">' + esc(pr.title) + '／条件：ファン' + fans(pr.titleGate) + '人（現在' + fans(p.fans) + '）</span></button>';
+}
+if (!S.feud && S.promotionId!== 'free') h += '<button onclick="PWUI.panel(\'feud\')">🔥 抗争を始める<span class="sub">相手を選んで3戦の抗争へ</span></button>';
 var vtOk = pr.style === 'ukei';
 if (vtOk) h += '<button onclick="PWUI.act({type:\'vt\'})">⚔ 異種格闘技戦（VT）<span class="sub">勝敗が全て。若手ほど失うものは少ない</span></button>';
 h += '<button onclick="PWUI.panel(\'transfer\')">移籍する<span class="sub">所属を変えれば、評価のされ方も変わる</span></button>';
@@ -193,14 +199,16 @@ h += '<div class="panel-head">抗争相手を選ぶ</div><div class="actions sta
 roster.map(function (w) { return '<button onclick="PWUI.act({type:\'feudStart\',target:\'' + esc(w.name) + '\'})">' + esc(w.name) + ' と抗争を始める</button>';}).join('') + '</div>';
 }
 else if (ui.panel === 'transfer') {
-h += '<div class="panel-head">移籍先を検討する</div>' +
-PW_PROMOTION_ORDER.filter(function (pid) { return pid!== S.promotionId && PW_PROMOTIONS[pid].playable;}).map(function (pid) {
+var transferRow = function (pid) {
 var d = PW_PROMOTIONS[pid];
 var okGate = transferOk(pid);
 var st8 = PWEngine.promoState(S, pid);
 var meta = st8 === 'unfounded'? '<span class="fail">まだ旗揚げされていない</span>': st8 === 'dissolved'? '<span class="fail">活動停止済み</span>': okGate? '<span class="pass">移籍可能</span>': '<span class="fail">実績不足（ファン' + fans(d.transferGate) + '人が目安）</span>';
 return orgRowHTML(pid, meta, 'transfer');
-}).join('');
+};
+h += '<div class="panel-head">移籍先を検討する</div>' +
+PW_PROMOTION_ORDER.filter(function (pid) { return pid!== S.promotionId && PW_PROMOTIONS[pid].playable;}).map(transferRow).join('') +
+(S.promotionId!== 'free'? transferRow('free'): ''); // フリーは順序表の外に別枠で出す
 }
 h += '<button class="ghost wide mt" onclick="PWUI.panel(\'main\')">← 戻る</button>';
 return h;
@@ -415,6 +423,8 @@ var splitN = findNotice(function (n) { return n.splitChoice;});
 if (splitN || S.pendingSplit) return { type: 'split', notice: splitN};
 var brideN = findNotice(function (n) { return n.kind === 'brideOffer';});
 if (brideN || S.pendingBrideOffer) return { type: 'brideOffer', notice: brideN};
+var stageN = findNotice(function (n) { return n.kind === 'stageOffer';});
+if (stageN || S.pendingStageOffer) return { type: 'stageOffer', notice: stageN};
 if (S.pendingQuiz) return { type: 'quiz', quiz: S.pendingQuiz};
 var manN = findNotice(function (n) { return n.kind === 'mandatory';});
 if (manN || S.pendingMandatory) return { type: 'mandatory', notice: manN};
@@ -477,6 +487,11 @@ btns = '<button class="primary" onclick="PWUI.act({type:\'mandatory\'})">' + (is
 title = esc((pop.notice && pop.notice.title) || 'ブライドからの参戦オファー');
 text = esc((pop.notice && pop.notice.text) || '総合格闘技「ブライド」から、参戦のオファーが届いた。プロレスのリングとは違う、本物の強さだけが問われる舞台だ。このオファーは、断ることもできる。');
 btns = '<button class="primary" onclick="PWUI.act({type:\'bride\'})">参戦する</button><button class="ghost" onclick="PWUI.brideDecline()">断る</button>';
+} else if (pop.type === 'stageOffer') {
+var so = S.pendingStageOffer || {};
+title = esc((pop.notice && pop.notice.title) || (so.name? so.name + 'からの参戦オファー': '参戦オファー'));
+text = esc((pop.notice && pop.notice.text) || '参戦のオファーが届いた。受けるか、断るかは自分で決められる。');
+btns = '<button class="primary" onclick="PWUI.act({type:\'stage\'})">参戦する</button><button class="ghost" onclick="PWUI.stageDecline()">断る</button>';
 } else if (pop.type === 'quiz') {
 var qz2 = pop.quiz, qq = (window.PW_QUIZ || [])[qz2.step];
 title = '自分への問いかけ（' + (qz2.step + 1) + '／' + (window.PW_QUIZ || []).length + '）';
@@ -590,6 +605,12 @@ if (S.player.trait === undefined) S.player.trait = null; // デビュー3年目�
 if (S.player.acePromo === undefined) S.player.acePromo = null; // 団体のエース
 if (!S.player.aceBeaten) S.player.aceBeaten = {}; // 各団体のエース格を破った記録
 if (S.pendingBrideOffer === undefined) S.pendingBrideOffer = false; // ブライド参戦オファー
+if (S.pendingStageOffer === undefined) S.pendingStageOffer = null; // 各地の舞台への参戦オファー
+if (S.player.stageWins === undefined) S.player.stageWins = 0; // 各地の舞台への参戦の記録
+if (S.player.stageLosses === undefined) S.player.stageLosses = 0;
+if (S.player.lastStageOfferAbs == null) S.player.lastStageOfferAbs = -99;
+if (S.player.lastStageAbs == null) S.player.lastStageAbs = -99;
+if (S.player.lastOomisokaY == null) S.player.lastOomisokaY = 0;
 if (S.pendingQuiz === undefined) S.pendingQuiz = null; // デビュー3年目の問いかけ
 if (S.player.nextDefenseAbs === undefined) S.player.nextDefenseAbs = null; // 強制防衛戦の予定（王者になった旧セーブはエンジン側で起算される）
 if (S.player.lastChallenger === undefined) S.player.lastChallenger = null; // 前回の防衛戦の挑戦者
@@ -618,6 +639,7 @@ tryTest: function (pid) { ui.statChanges = {}; ui.lastDateLabel = PWEngine.dateS
 uwfSplit: function (dest) { ui.statChanges = {}; processResult(PWEngine.chooseUwfSplit(S, dest));},
 split: function (leave) { ui.statChanges = {}; processResult(PWEngine.handleSplit(S, leave));},
 brideDecline: function () { ui.statChanges = {}; processResult(PWEngine.declineBride(S));},
+stageDecline: function () { ui.statChanges = {}; processResult(PWEngine.declineStageOffer(S));},
 quizChoice: function (i) {
 var before = snapStats();
 var r = PWEngine.answerQuiz(S, i);
@@ -669,14 +691,15 @@ act: function (a) {
 var before = snapStats();
 ui.lastDateLabel = PWEngine.dateStr(S.date);
 var manKind = (a.type === 'mandatory' && S.pendingMandatory)? S.pendingMandatory.kind: null; // doAction で消える前に必須試合の種別を控える
+var stageName = (a.type === 'stage' && S.pendingStageOffer)? S.pendingStageOffer.name: null; // doAction で消える前に参戦先の名前を控える
 var r = PWEngine.doAction(S, a);
 ui.statChanges = diffStats(before);
-if (a.type === 'vt' || a.type === 'bride') ui.sceneOverride = artp('vt');
+if (a.type === 'vt' || a.type === 'bride' || a.type === 'stage') ui.sceneOverride = artp('vt');
 if (a.type === 'title' || a.type === 'mandatory') ui.sceneOverride = artp('dome');
 if (r.lines && r.lines.some(function (l) { return l.indexOf('獲得した') >= 0;})) ui.sceneOverride = artp('belt');
 if (r.beats && r.beats.length) {
 ui._matchBeats = r.beats;
-ui._matchTitle = a.type === 'title'? '王座戦': a.type === 'mandatory'? (manKind === 'defense'? '王座防衛戦': '全面対抗戦・代表戦'): a.type === 'bride'? 'ブライド参戦': a.type === 'vt'? '異種格闘技戦': '試合';
+ui._matchTitle = a.type === 'title'? '王座戦': a.type === 'mandatory'? (manKind === 'defense'? '王座防衛戦': '全面対抗戦・代表戦'): a.type === 'bride'? 'ブライド参戦': a.type === 'stage'? (stageName || '参戦'): a.type === 'vt'? '異種格闘技戦': '試合';
 }
 processResult(r);
 },

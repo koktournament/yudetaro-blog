@@ -117,7 +117,7 @@ function joinablePromos(st) {
 var abs = absOf(st.date.y, st.date.m);
 return Object.keys(PROMOS).filter(function (pid) {
 var p = PROMOS[pid];
-if (!p.playable) return false;
+if (!p.playable || p.noJoin) return false; // ブライド・フリーは入門先にはならない（移籍でのみ所属する）
 if (promoState(st, pid) === 'active') return true;
 if (st.phase === 'entry' && st.dissolved.uwf && abs >= promoFoundedAbs(pid) && promoState(st, pid)!== 'dissolved') return true;
 return false;
@@ -175,6 +175,9 @@ var f = (g.PW_BRIDE || {}).founded || { y: 1997, m: 10 };
 return absOf(st.date.y, st.date.m) >= absOf(f.y, f.m);
 }
 function bridePool(st) { return rosterOf(st, 'bride'); }
+// 王座の所属先：フリーの選手が保持・挑戦できる王座はブライド王座だけなので、
+// 王座まわりの処理（防衛戦・陥落・返上・表彰）では所属の読み替えにこれを使う。
+function titlePidOf(st) { return st.promotionId === 'free'? 'bride': st.promotionId;}
 
 // ---------- 能力の成長（天井は「伸びが三分の一になるライン」、本当の限界は天井+40） ----------
 // amt>0 の成長を適用し、実際に増えた整数分を返す。
@@ -277,6 +280,7 @@ wins: 0, losses: 0, draws: 0, matches: 0,
 titlesWon: 0, titleDefenses: 0, isChampion: false,
 vtWins: 0, vtLosses: 0, injuryCount: 0, injury: 0, // injury: 残り旬
 brideWins: 0, brideLosses: 0, lastBrideAbs: -99, lastBrideOfferAbs: -99, // ブライド参戦の記録と間隔
+stageWins: 0, stageLosses: 0, lastStageOfferAbs: -99, lastStageAbs: -99, lastOomisokaY: 0, // 各地の舞台への参戦の記録と間隔／大晦日に出場した年
 trait: null, // デビュー3年目の問いかけで定まる形質（jissen/nekkyo/champion）
 acePromo: null, aceBeaten: {}, // 団体のエース（到達した団体ID／各団体のエース格を破った記録）
 nextDefenseAbs: null, lastChallenger: null, reignDefenses: 0, // 強制防衛戦の予定月（abs）／前回の挑戦者／現在の王座での防衛数
@@ -299,6 +303,7 @@ champions: {}, feud: null, mustTransfer: false, pendingSplit: null, pendingMonth
 pendingUwfSplit: false, // 1990年12月のUWF解散時、練習生のまま誰につくか選ぶ必須イベント
 pendingMandatory: null, // 断れない必須試合のキュー（対抗戦の代表選出など）。{kind, id, oppPromo, fanMult, title}
 pendingBrideOffer: false, // ブライド参戦オファー（断れる通常オファー）
+pendingStageOffer: null, // 各地の舞台への参戦オファー（フリーの命綱／大晦日含む）。{stageId, name, fanMult}
 pendingQuiz: null, // デビュー3年目の問いかけ（{step, scores, firstAxis}）
 recentBeats: [], // 実況の多様化用：直近の試合で使った実況文（重複回避）
 gracieShock: false, dissolved: {}, history: [], retireMatchDone: false
@@ -418,6 +423,7 @@ rollSpotEvent(st, out);
 checkInterprom95(st, out);
 // ブライド参戦オファー／デビュー3年目の問いかけ／エース到達の判定
 rollBrideOffer(st, out);
+rollStageOffer(st, out); // 各地の舞台への参戦オファー（フリーの命綱・大晦日）
 checkQuiz(st, out);
 checkAce(st, out);
 // 強制防衛戦の指名／王者を目標にする若手の台頭／年末の年間表彰
@@ -490,6 +496,7 @@ if (mine || e.kind === 'world') pushHistory(st, '' + e.text);
 function npcTitleChanges(st) {
 PROMO_IDS.forEach(function (pid) {
 if (st.dissolved[pid]) return;
+if (promoState(st, pid) === 'unfounded') return; // 旗揚げ前の団体の王座はまだ存在しない（ブライド等）
 var cur = st.champions[pid];
 if (cur === 'PLAYER') return;
 var roster = rosterOf(st, pid);
@@ -584,8 +591,8 @@ return best;
 function resolveMatch(st, opp, kind, opts) {
 opts = opts || {};
 var promo = PROMOS[st.promotionId];
-var style = (kind === 'vt' || kind === 'bride')? 'ukei': promo.style;
-var axisWin = (kind === 'vt' || kind === 'bride')? 1.0: promo.axisWin;
+var style = (kind === 'vt' || kind === 'bride' || kind === 'stage')? 'ukei': promo.style;
+var axisWin = (kind === 'vt' || kind === 'bride' || kind === 'stage')? 1.0: promo.axisWin;
 var me = st.player.stats, op = effStats(st, opp); // 相手の能力は時代変化を反映した現在値
 var myC = composite(me, style), opC = composite(op, style);
 var diff = myC - opC;
@@ -603,6 +610,7 @@ if (kind === 'title') quality += 8;
 if (kind === 'feud') quality += 8;
 if (kind === 'interprom') quality += 6;
 if (kind === 'bride') quality += 6; // 大舞台の注目度
+if (kind === 'stage') quality += (opts.qualityPlus || 5); // 参戦先の舞台の注目度
 if (kind === 'retirement') quality += 10;
 if (st.player.trait === 'nekkyo') quality += 4; // 形質：客を熱狂させるプロは試合の出来が上向く
 quality = clamp(Math.round(quality), 3, 99);
@@ -610,9 +618,9 @@ quality = clamp(Math.round(quality), 3, 99);
 var winComp = win? 1: (draw? 0: -1);
 var qualComp = (quality - 45) / 50;
 var base = 34 * (0.6 + promo.tier * 0.25) * (1 + Math.sqrt(Math.max(0, st.player.fans)) / 40);
-var mult = kind === 'title'? 3: kind === 'feud'? 1.8: kind === 'interprom'? (opts.fanMult || 2.2): kind === 'vt'? (win? 4: 1): kind === 'bride'? (win? 6: 1.5): kind === 'debut'? 1.5: 1;
+var mult = kind === 'title'? 3: kind === 'feud'? 1.8: kind === 'interprom'? (opts.fanMult || 2.2): kind === 'vt'? (win? 4: 1): kind === 'bride'? (win? 6: 1.5): kind === 'stage'? (win? (opts.fanMult || 3): (opts.fanMult || 3) * 0.3): kind === 'debut'? 1.5: 1;
 var delta = base * (axisWin * winComp + (1 - axisWin) * qualComp * 1.8) * (0.7 + me.cha / 120) * mult;
-if ((kind === 'vt' || kind === 'bride') &&!win &&!draw) {
+if ((kind === 'vt' || kind === 'bride' || kind === 'stage') &&!win &&!draw) {
 var statusF = (st.player.titlesWon > 0 || st.player.fans > 6000)? 2.2: (absOf(st.date.y, st.date.m) - st.debutAbs < 24? 0.35: 1);
 delta *= statusF;
 }
@@ -621,7 +629,7 @@ delta = Math.round(delta);
 // 団体方針（グレイシーショック後の対応）の実効。ファンが増える場合にだけ、控えめに乗る
 
 // 形質（デビュー3年目の問いかけ）の実効
-if (st.player.trait === 'jissen' && (kind === 'vt' || kind === 'bride') && win) delta = Math.round(delta * 1.25); // 実戦の求道者：真剣勝負での勝利の重み
+if (st.player.trait === 'jissen' && (kind === 'vt' || kind === 'bride' || kind === 'stage') && win) delta = Math.round(delta * 1.25); // 実戦の求道者：真剣勝負での勝利の重み
 if (st.player.trait === 'nekkyo' && delta > 0) delta = Math.round(delta * 1.1); // 熱狂させるプロ：ファンの伸び
 if (st.player.trait === 'champion' && kind === 'title' && delta > 0) delta = Math.round(delta * 1.3); // 頂点を獲る男：王座戦の重み
 // エースの実効：団体の顔として、王座戦・防衛戦でのファンの伸びが良くなる
@@ -662,7 +670,7 @@ return { win: win, draw: draw, quality: quality, fanDelta: delta, injury: inj, l
 }
 function rollInjury(st, opp, kind, promo) {
 var baseP = { oudou:.02, ukei:.03, death:.08, indie:.025, lucha:.03, america:.025}[promo.style] ||.025;
-if (kind === 'vt' || kind === 'bride') baseP =.06;
+if (kind === 'vt' || kind === 'bride' || kind === 'stage') baseP =.06;
 baseP += (effStats(st, opp).pow - st.player.stats.dur) / 800;
 if (R() < Math.max(0.01, baseP)) {
 var table = [1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 5, 6];
@@ -1257,6 +1265,7 @@ return st.player.fans >= 800 && (skill >= gate || st.player.titlesWon > 0);
 }
 function rollBrideOffer(st, out) {
 if (!brideFounded(st)) return;
+if (st.promotionId === 'bride') return; // ブライド所属中は自団体の試合が本線。参戦オファーは来ない
 if (st.phase!== 'active' || st.pendingBrideOffer || st.pendingMandatory || st.mustTransfer) return;
 if (st.player.injury > 0) return;
 var abs = absOf(st.date.y, st.date.m);
@@ -1276,8 +1285,8 @@ function declineBride(st) {
 st.pendingBrideOffer = false;
 return { lines: ['ブライドからのオファーを断った。今は、自分のリングに集中する。'] };
 }
-// ブライド参戦の試合を実行する（相手はブライド所属ファイターから。格が足りなければ最強格は来ない）
-function doBrideMatch(st, out) {
+// ブライドのリングでの対戦相手の選出（格が足りなければ最強格は来ない）
+function pickBrideOpponent(st) {
 var pool = bridePool(st);
 if (!pool.length) return null;
 var myC = composite(st.player.stats, 'ukei');
@@ -1285,10 +1294,136 @@ var sorted = pool.slice().sort(function (a, b) { return composite(effStats(st, a
 var cand = sorted.filter(function (w) { return composite(effStats(st, w), 'ukei') <= myC + 16; });
 if (!cand.length) cand = [sorted[0]];
 if (myC >= 76) cand = sorted; // 強者には最強格（ヒクソン・桜庭級）も立ちはだかる
-var opp = weightedWrestler(cand, 'ukei', st);
+return weightedWrestler(cand, 'ukei', st);
+}
+// ブライド参戦の試合を実行する（相手はブライド所属ファイターから）
+function doBrideMatch(st, out) {
+var opp = pickBrideOpponent(st);
+if (!opp) return null;
 var res = resolveMatch(st, opp, 'bride');
 st.player.lastBrideAbs = absOf(st.date.y, st.date.m);
 pushHistory(st, 'ブライドに参戦。対 ' + opp.name + '、' + (res.win? '勝利': res.draw? '引き分け': '敗北') + '。');
+return res;
+}
+
+// ---------- 各地の舞台への参戦オファー（フリーの命綱／大晦日） ----------
+// フリーの選手は定期興行を持たないため、試合はこのオファーで確保する（頻度は高め＋
+// 2ヶ月試合がなければ必ず届く保証つき）。ブライド所属・U団体所属にも低頻度で届く。
+// 舞台の定義は data.js の PW_STAGES（期間・門番・ファン倍率・相手プール）。
+// 大晦日は12月専用の特別枠：ブライド所属／フリー／ブライド実績や人気のある選手に年1回。
+function stageDefs() { return g.PW_STAGES || {}; }
+function stageWindowOk(st, def) {
+var abs = absOf(st.date.y, st.date.m);
+if (def.from && abs < absOf(def.from.y, def.from.m)) return false;
+if (def.to && abs > absOf(def.to.y, def.to.m)) return false;
+return true;
+}
+function oomisokaEligible(st) {
+if (st.date.y < 2000) return false;
+if ((st.player.lastOomisokaY || 0) === st.date.y) return false;
+return st.promotionId === 'bride' || st.promotionId === 'free' ||
+(st.player.brideWins || 0) >= 2 || st.player.fans >= 8000;
+}
+function rollStageOffer(st, out) {
+if (st.phase!== 'active' || st.pendingStageOffer || st.pendingMandatory || st.mustTransfer) return;
+if (st.pendingBrideOffer) return; // オファーは同時に一つまで
+if (st.player.injury > 0) return;
+var abs = absOf(st.date.y, st.date.m);
+var isFree = st.promotionId === 'free';
+var defs = stageDefs();
+// 大晦日（12月・2000年以降）：条件を満たす選手へ、年に一度の大舞台の誘い
+if (st.date.m === 12 && defs.oomisoka && oomisokaEligible(st)) {
+if (isFree || st.promotionId === 'bride' || R() < 0.8) {
+var oname = (st.date.y % 2 === 0)? 'ブライドの大晦日大会': '大晦日――猪木祭りの系譜';
+st.pendingStageOffer = { stageId: 'oomisoka', name: oname, fanMult: defs.oomisoka.fanMult };
+st.player.lastStageOfferAbs = abs;
+out.notices.push({ kind: 'stageOffer', title: '大晦日の大舞台への出場オファー',
+text: '大晦日の格闘技の大舞台から、出場のオファーが届いた。一年で一番大きな夜。相手には最強格が用意される。受けるか、断るかは自分で決められる。' });
+pushHistory(st, '大晦日の大舞台から出場オファーが届いた。');
+return;
+}
+}
+var lastOffer = st.player.lastStageOfferAbs == null? -99: st.player.lastStageOfferAbs;
+var gap = isFree? 1: 3; // フリーは試合が生きる糧。間隔を詰めて枯らさない
+if (abs - lastOffer < gap) return;
+var chance = isFree? 0.8: st.promotionId === 'bride'? 0.10: 0.06;
+if (isFree && abs - st.player.lastMatchAbs >= 2) chance = 1; // 2ヶ月試合がなければ必ず届く
+if (R() >= chance) return;
+var cands = [];
+Object.keys(defs).forEach(function (sid) {
+if (sid === 'oomisoka') return;
+var def = defs[sid];
+if (!stageWindowOk(st, def)) return;
+if (st.player.fans < (def.gate || 0)) return;
+if (!isFree && sid === 'pancrase') return; // 団体所属の選手の他団体参戦は、対抗戦の役目
+cands.push({ sid: sid, def: def });
+});
+if (!cands.length) return;
+var total = 0; cands.forEach(function (c) { total += c.def.weight || 10; });
+var x = R() * total, chosen = cands[cands.length - 1];
+for (var i = 0; i < cands.length; i++) { x -= cands[i].def.weight || 10; if (x <= 0) { chosen = cands[i]; break; } }
+st.pendingStageOffer = { stageId: chosen.sid, name: chosen.def.name, fanMult: chosen.def.fanMult };
+st.player.lastStageOfferAbs = abs;
+out.notices.push({ kind: 'stageOffer', title: chosen.def.name + 'からの参戦オファー', text: stageOfferText(chosen.sid, chosen.def) });
+pushHistory(st, chosen.def.name + 'から参戦オファーが届いた。');
+}
+function stageOfferText(sid, def) {
+switch (sid) {
+case 'pancrase': return 'バンクラスから、一大会限りの参戦オファーが届いた。完全実力主義のリングは、フリーの実力を測る物差しになる。受けるか、断るかは自分で決められる。';
+case 'deep': return '新興の総合格闘技「ディープ」から参戦オファーが届いた。中堅の登竜門として知られる舞台だ。受けるか、断るかは自分で決められる。';
+case 'ufo': return '猪木が絡む新団体「ユーフォー」から参戦オファーが届いた。短命に終わるかもしれないが、話題と規模は大きい。受けるか、断るかは自分で決められる。';
+case 'heroz': return '話題の総合格闘技「HERO\'Z」から参戦オファーが届いた。テレビの注目度が高く、勝てば名前が一気に広まる舞台だ。受けるか、断るかは自分で決められる。';
+case 'ufs': return '海の向こうの総合格闘技「UFS」から、めったにない大きなオファーが届いた。世界最強を決める金網の舞台だ。受けるか、断るかは自分で決められる。';
+}
+return def.name + 'から参戦オファーが届いた。受けるか、断るかは自分で決められる。';
+}
+function declineStageOffer(st) {
+var o = st.pendingStageOffer;
+st.pendingStageOffer = null;
+return { lines: [(o? o.name: '舞台') + 'からのオファーを断った。'] };
+}
+// 参戦先ごとの対戦相手の選出
+function pickStageOpponent(st, sid) {
+var def = stageDefs()[sid] || {};
+var poolType = def.opp || 'bride';
+if (poolType === 'pancrase') {
+var pr = rosterOf(st, 'pancrase');
+if (pr.length) return weightedWrestler(pr, 'ukei', st);
+poolType = 'vt';
+}
+if (poolType === 'vt') { // ディープ：中堅の登竜門。汎用VT相手を少し抑えて出す
+var vopp = pick(g.PW_VT_OPPONENTS);
+var scaled = { name: vopp.name, stats: {} };
+var yrBoost = clamp((st.date.y - 2001) * 1.2, 0, 10);
+for (var k in vopp.stats) scaled.stats[k] = clamp(Math.round(vopp.stats[k] * 0.92 + yrBoost), 5, 99);
+return scaled;
+}
+var pool = bridePool(st);
+if (!pool.length) return null;
+if (poolType === 'brideTop') { // UFS・大晦日：最強格が相手になる
+var sorted = pool.slice().sort(function (a, b) { return composite(effStats(st, b), 'ukei') - composite(effStats(st, a), 'ukei'); });
+return weightedWrestler(sorted.slice(0, Math.max(1, Math.ceil(sorted.length / 2))), 'ukei', st);
+}
+return pickBrideOpponent(st);
+}
+// 参戦オファーを受けた試合を実行する
+function doStageMatch(st, out) {
+var o = st.pendingStageOffer;
+if (!o) return null;
+st.pendingStageOffer = null;
+var opp = pickStageOpponent(st, o.stageId);
+if (!opp) return null;
+var res = resolveMatch(st, opp, 'stage', { fanMult: o.fanMult, qualityPlus: o.stageId === 'oomisoka'? 10: 5 });
+st.player.lastStageAbs = absOf(st.date.y, st.date.m);
+if (res.win) st.player.stageWins = (st.player.stageWins || 0) + 1;
+else if (!res.draw) st.player.stageLosses = (st.player.stageLosses || 0) + 1;
+if (o.stageId === 'oomisoka') { // 大晦日はブライドの系譜の大舞台。ブライド戦績にも刻む
+st.player.lastOomisokaY = st.date.y;
+if (res.win) st.player.brideWins = (st.player.brideWins || 0) + 1;
+else if (!res.draw) st.player.brideLosses = (st.player.brideLosses || 0) + 1;
+st.player.lastBrideAbs = absOf(st.date.y, st.date.m);
+}
+pushHistory(st, o.name + 'に参戦。対 ' + opp.name + '、' + (res.win? '勝利': res.draw? '引き分け': '敗北') + '。');
 return res;
 }
 
@@ -1360,7 +1495,7 @@ fireScene(st, out, 'ace', { once: 'ace_' + pid, ctx: { org: pid } });
 // 王者を目標に掲げる若手（youngRival）が育ってきた頃には、その若手が名前つきで挑戦してくる。
 var PW_YOUNG_NAMES = ['新井隼人', '森下翔太', '高梨大輔', '小野寺誠', '沢田蓮', '工藤颯', '三島海斗', '榊原悠'];
 function pickDefenseChallenger(st) {
-var pid = st.promotionId;
+var pid = titlePidOf(st); // フリーの王者はブライド王座の防衛戦になる
 var roster = rosterOf(st, pid);
 if (!roster.length) return null;
 var style = PROMOS[pid].style;
@@ -1372,7 +1507,7 @@ return (cand.length? cand: sorted)[0];
 // 若手の挑戦者オブジェクトを、その時点の主人公の実力に少し及ばない強さで組み立てる
 function buildYoungChallenger(st) {
 var name = (st.player.youngRival && st.player.youngRival.name) || '若き挑戦者';
-var style = PROMOS[st.promotionId].style;
+var style = PROMOS[titlePidOf(st)].style;
 var target = composite(st.player.stats, style) - ri(4, 9);
 var stats = {};
 PW_STAT_KEYS.forEach(function (k) { stats[k] = clamp(Math.round(target + ri(-5, 5)), 25, 96);});
@@ -1384,7 +1519,7 @@ return { name: name, stats: stats };
 }
 function checkDefense(st, out) {
 if (st.phase!== 'active' ||!st.promotionId) return;
-if (!st.player.isChampion || st.champions[st.promotionId]!== 'PLAYER') {
+if (!st.player.isChampion || st.champions[titlePidOf(st)]!== 'PLAYER') {
 if (st.player.nextDefenseAbs != null) st.player.nextDefenseAbs = null; // 王座を失えば義務は終わる
 return;
 }
@@ -1404,9 +1539,9 @@ oppName = ch.name;
 }
 st.player.nextDefenseAbs = null; // 試合の結果を受けて、防衛成功なら onDefenseResult が次の予定を置く
 st.player.lastChallenger = oppName;
-st.pendingMandatory = { kind: 'defense', id: 'defense', oppPromo: st.promotionId, oppName: oppName, young: youngFight, title: PROMOS[st.promotionId].title + '防衛戦' };
+st.pendingMandatory = { kind: 'defense', id: 'defense', oppPromo: titlePidOf(st), oppName: oppName, young: youngFight, title: PROMOS[titlePidOf(st)].title + '防衛戦' };
 // 挑戦者の挑発：防衛戦の前に、その挑戦者が王者を名指しで挑発する場面を挟む
-fireScene(st, out, pick(['provoke', 'provoke2', 'provoke3']), { ctx: { challenger: oppName, org: st.promotionId } });
+fireScene(st, out, pick(['provoke', 'provoke2', 'provoke3']), { ctx: { challenger: oppName, org: titlePidOf(st) } });
 out.notices.push({ kind: 'mandatory', mandatoryId: 'defense', title: '王座防衛戦――挑戦者の指名',
 text: '団体から、次期防衛戦の指名が正式に届いた。挑戦者は ' + oppName + '。\n王座を持つ者である以上、この指名に断る道はない。ベルトを守る戦いが、始まる。' });
 pushHistory(st, '王座防衛戦の指名を受けた。挑戦者は ' + oppName + '。');
@@ -1425,7 +1560,7 @@ else out.lines.push('引き分け――王座は守られた。（防衛' + st.p
 st.player.nextDefenseAbs = absOf(st.date.y, st.date.m) + ri(2, 3);
 var rd = st.player.reignDefenses || 0;
 if ((rd === 3 || rd === 5 || rd === 10) && (res.win || opts.countDraw)) {
-fireScene(st, out, 'reign', { once: 'reign_' + st.player.titlesWon + '_' + rd, ctx: { count: rd, org: st.promotionId } });
+fireScene(st, out, 'reign', { once: 'reign_' + st.player.titlesWon + '_' + rd, ctx: { count: rd, org: titlePidOf(st) } });
 }
 } else {
 loseTitle(st, opp);
@@ -1481,8 +1616,8 @@ pushHistory(st, '若手の ' + name + ' が、王者の背中を目標に掲げ�
 function checkAward(st, out) {
 if (st.phase!== 'active' ||!st.promotionId) return;
 if (st.date.m!== 12) return;
-if (!st.player.isChampion || st.champions[st.promotionId]!== 'PLAYER') return;
-fireScene(st, out, 'award', { once: 'award_' + st.date.y, ctx: { org: st.promotionId } });
+if (!st.player.isChampion || st.champions[titlePidOf(st)]!== 'PLAYER') return;
+fireScene(st, out, 'award', { once: 'award_' + st.date.y, ctx: { org: titlePidOf(st) } });
 }
 
 // ---------- 月末ランダムイベント ----------
@@ -1887,6 +2022,46 @@ if (st.phase === 'rookie') { out.lines = ['まだデビューしていない。�
 if (st.phase !== 'active') { out.lines = ['今は試合ができない。']; break; }
 if (st.player.injury > 0) { out.lines = ['怪我で欠場中だ。']; break;}
 if (st.mustTransfer) { out.lines = ['所属団体がない。移籍先を決めなければならない。']; break;}
+if (st.promotionId === 'free') {
+// フリーに定期興行はない。届いている参戦オファーがあればそれが試合になる
+if (st.pendingStageOffer) {
+var soff = st.pendingStageOffer;
+var sres = doStageMatch(st, out);
+if (!sres) { out.lines = ['オファーのあった大会は、今は開かれていない。']; consume(); break;}
+out.lines = sres.lines; out.beats = sres.beats; out.skeleton = sres.skeleton;
+out.lines.push('（' + soff.name + 'への参戦）');
+consume(); break;
+}
+out.lines = ['フリーに定期興行はない。今は参戦オファーを待つ身だ。'];
+consume(); break;
+}
+if (st.promotionId === 'bride') {
+// ブライド所属：自団体の試合はVTルール（kind:'bride'）が本線
+var bopp = null;
+if (st.feud) {
+var bf = bridePool(st).filter(function (w) { return w.name === st.feud.target;});
+if (bf.length) bopp = bf[0]; else st.feud = null; // 抗争相手が去れば抗争は立ち消える
+}
+if (!bopp) bopp = pickBrideOpponent(st);
+if (!bopp) { out.lines = ['今は対戦相手が見つからない。']; consume(); break;}
+var bDefense = st.player.isChampion && R() < 0.15;
+var bres = resolveMatch(st, bopp, 'bride', bDefense? { defense: true }: null);
+out.lines = bres.lines; out.beats = bres.beats; out.skeleton = bres.skeleton;
+st.player.lastBrideAbs = abs;
+if (bDefense) {
+out.lines.splice(1, 0, '（ブライド王座防衛戦）');
+onDefenseResult(st, out, bres, bopp, { countDraw: false });
+}
+if (st.feud) {
+st.feud.left--;
+if (st.feud.left <= 0) {
+out.lines.push('抗争に区切りがついた。' + st.feud.target + 'との戦いは、キャリアに刻まれた。');
+pushHistory(st, st.feud.target + 'との抗争が決着。');
+st.feud = null;
+}
+}
+consume(); break;
+}
 var opp = pickOpponent(st);
 var kind = 'normal';
 if (st.feud) kind = 'feud';
@@ -1910,17 +2085,24 @@ st.feud = null;
 consume(); break;
 }
 case 'title': {
-var promo = PROMOS[st.promotionId];
+var tPid = titlePidOf(st); // フリーの挑戦先はブライド王座のみ
+var promo = PROMOS[tPid];
 if (st.phase !== 'active') { out.lines = ['今は王座に挑戦できない。']; break; }
 if (st.player.injury > 0) { out.lines = ['怪我で欠場中だ。']; break;}
 if (st.player.isChampion) { out.lines = ['既に王者だ。防衛は通常の試合で回ってくる。']; break;}
-if (st.player.fans < promo.titleGate) { out.lines = ['実績（人気）が足りない。ファン' + promo.titleGate + '人以上で挑戦権が得られる。（現在' + st.player.fans + '）']; break;}
+if (st.promotionId === 'free') { // フリーの挑戦条件：人気に加えて、ブライドでの実績が要る
+if (!brideFounded(st)) { out.lines = ['ブライドはまだ産声を上げていない。フリーが狙える王座は、まだ存在しない。']; break;}
+if (st.player.fans < promo.titleGate || (st.player.brideWins || 0) < 2) {
+out.lines = ['ブライド王座への挑戦には実績が足りない。ファン' + promo.titleGate + '人以上と、ブライドでの2勝以上が必要だ。（現在ファン' + st.player.fans + '人・ブライド' + (st.player.brideWins || 0) + '勝）'];
+break;
+}
+} else if (st.player.fans < promo.titleGate) { out.lines = ['実績（人気）が足りない。ファン' + promo.titleGate + '人以上で挑戦権が得られる。（現在' + st.player.fans + '）']; break;}
 if (abs - st.player.lastTitleAbs < 9) { out.lines = ['王座戦の間隔が近すぎる。少し時間を置こう。']; break;}
-var champName = st.champions[st.promotionId];
+var champName = st.champions[tPid];
 var champ = champName? wrestlers().filter(function (w) { return w.name === champName;})[0]: null;
 var vacant =!champ;
 if (vacant) { // 空位の場合は王座決定戦：団体のエース格とベルトを争う
-var vroster = rosterOf(st, st.promotionId);
+var vroster = rosterOf(st, tPid);
 champ = vroster.filter(function (w) { return w.ace; })[0] || (vroster.length? weightedWrestler(vroster, promo.style, st): null);
 if (!champ) { out.lines = ['王座は空位だが、決定戦の相手もいない。']; break;}
 champName = champ.name;
@@ -1933,15 +2115,15 @@ var r2 = resolveMatch(st, champ, 'title');
 out.lines = r2.lines; out.beats = r2.beats; out.skeleton = r2.skeleton;
 if (vacant) out.lines.splice(1, 0, '（空位の' + promo.title + '王座決定戦）');
 if (r2.win) {
-st.champions[st.promotionId] = 'PLAYER';
+st.champions[tPid] = 'PLAYER';
 st.player.isChampion = true; st.player.titlesWon++;
 st.player.reignDefenses = 0; // 新しい王座の防衛カウント
 st.player.nextDefenseAbs = abs + ri(2, 3); // 王者には、2〜3ヶ月後に最初の防衛戦の指名が来る
 st.player.fans += 150;
-out.lines.push('🏆 ' + promo.title + 'を獲得した！！　団体の頂点に立った。');
+out.lines.push('🏆 ' + promo.title + 'を獲得した！！　' + (st.promotionId === 'free'? 'フリーの身で、総合格闘技の頂点に立った。': '団体の頂点に立った。'));
 pushHistory(st, promo.title + 'を獲得。' + champName + 'を破って頂点に立った。');
 } else {
-if (vacant) { st.champions[st.promotionId] = champName; out.lines.push('王座決定戦は' + champName + 'が制し、新王者になった。');}
+if (vacant) { st.champions[tPid] = champName; out.lines.push('王座決定戦は' + champName + 'が制し、新王者になった。');}
 pushHistory(st, promo.title + 'に挑戦し、' + champName + 'に敗れた。');
 }
 // 節目シーン：王座を初めて獲った夜
@@ -1982,17 +2164,19 @@ if (st.player.injury > 0) { out.lines = ['怪我で欠場中だ。回復する�
 st.pendingMandatory = null;
 if (pm.kind === 'defense') {
 // 王座防衛戦：指名された挑戦者と、王座戦のルール（実況・倍率・エース効果）で戦う
+// フリーの王者はブライド王座の防衛戦になるため、相手と王座名は pm.oppPromo（王座の所属先）で引く
+var dPid = pm.oppPromo || st.promotionId;
 var dopp = null;
 if (pm.young) { dopp = buildYoungChallenger(st); st.player.youngChallenged = true; }
 else {
-var droster2 = rosterOf(st, st.promotionId);
+var droster2 = rosterOf(st, dPid);
 dopp = droster2.filter(function (w) { return w.name === pm.oppName;})[0] || pickDefenseChallenger(st);
 }
 if (!dopp) { st.player.nextDefenseAbs = abs + 1; out.lines = ['挑戦者が決まらず、防衛戦は流れた。']; consume(); break;}
 var rd3 = resolveMatch(st, dopp, 'title', { defense: true });
 out.lines = rd3.lines; out.beats = rd3.beats; out.skeleton = rd3.skeleton;
-out.lines.splice(1, 0, '（' + PROMOS[st.promotionId].title + '防衛戦――挑戦者は ' + dopp.name + '）');
-pushHistory(st, PROMOS[st.promotionId].title + '防衛戦。対 ' + dopp.name + '、' + (rd3.win? '勝利し防衛': rd3.draw? '引き分けで防衛': '敗れて陥落') + '。');
+out.lines.splice(1, 0, '（' + PROMOS[dPid].title + '防衛戦――挑戦者は ' + dopp.name + '）');
+pushHistory(st, PROMOS[dPid].title + '防衛戦。対 ' + dopp.name + '、' + (rd3.win? '勝利し防衛': rd3.draw? '引き分けで防衛': '敗れて陥落') + '。');
 onDefenseResult(st, out, rd3, dopp, { countDraw: true });
 consume(); break;
 }
@@ -2013,6 +2197,18 @@ var rb = doBrideMatch(st, out);
 if (!rb) { out.lines = ['ブライドの大会は、今は開かれていない。']; break;}
 out.lines = rb.lines; out.beats = rb.beats; out.skeleton = rb.skeleton;
 out.lines.push('（総合格闘技「ブライド」への参戦）');
+consume(); break;
+}
+case 'stage': {
+// 各地の舞台への参戦（オファーを受けた場合のみ。通常オファーなので断ることもできる）
+if (!st.pendingStageOffer) { out.lines = ['参戦オファーは来ていない。']; break;}
+if (st.phase!== 'active') { out.lines = ['今は参戦できない。']; break;}
+if (st.player.injury > 0) { out.lines = ['怪我で欠場中だ。オファーは回復を待ってくれない。']; st.pendingStageOffer = null; break;}
+var soff2 = st.pendingStageOffer;
+var rs = doStageMatch(st, out);
+if (!rs) { out.lines = ['その大会は、今は開かれていない。']; break;}
+out.lines = rs.lines; out.beats = rs.beats; out.skeleton = rs.skeleton;
+out.lines.push('（' + soff2.name + 'への参戦）');
 consume(); break;
 }
 case 'transfer': {
@@ -2067,15 +2263,15 @@ out.lines = ['不明な行動だ。'];
 return out;
 }
 function loseTitle(st, opp) {
-st.champions[st.promotionId] = opp.name;
+st.champions[titlePidOf(st)] = opp.name;
 st.player.isChampion = false;
 st.player.nextDefenseAbs = null; // ベルトを失えば防衛の義務は終わる（獲り直せば再開する）
 st.player.reignDefenses = 0;
 }
 function vacateTitle(st) {
-var roster = rosterOf(st, st.promotionId);
+var roster = rosterOf(st, titlePidOf(st));
 var ace = roster.filter(function (w) { return w.ace;})[0] || roster[0];
-if (ace) st.champions[st.promotionId] = ace.name;
+if (ace) st.champions[titlePidOf(st)] = ace.name;
 st.player.isChampion = false;
 st.player.nextDefenseAbs = null;
 st.player.reignDefenses = 0;
@@ -2154,7 +2350,7 @@ potentialHints: potentialHints, isFatigued: isFatigued,
 hpNow: hpNow, hpMax: hpMax, transferFanAfter: transferFanAfter, transferLossRate: transferLossRate,
 doRetirementMatch: doRetirementMatch, pickAfterlife: pickAfterlife,
 effStats: effStats, phaseTagOf: phaseTagOf, brideFounded: brideFounded,
-answerQuiz: answerQuiz, declineBride: declineBride,
+answerQuiz: answerQuiz, declineBride: declineBride, declineStageOffer: declineStageOffer,
 rosterOf: rosterOf, effPromo: effPromo, isRetired: isRetired, orgPolicy: orgPolicy,
 promoState: promoState, joinablePromos: joinablePromos, transferablePromos: transferablePromos,
 playerAge: playerAge, composite: composite, dateStr: dateStr, dateStrM: dateStrM,

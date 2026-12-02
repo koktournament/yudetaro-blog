@@ -101,7 +101,7 @@ var PW_WRESTLERS = [
   { name:'スタン・バンセン', promotion:'zennihon', champion:true,
     stats:{ hp:86, sta:78, dur:88, pow:96, spd:52, stand:95, throw:68, ground:40, cha:84, brain:70 } },
   // ===== ブライド (bride) ― 総合格闘技の舞台の所属ファイター =====
-  // 団体ではないため入門・移籍先にはならず、ブライド参戦の対戦相手としてのみ現れる。
+  // ブライドのリングの対戦相手。1997年10月以降は主人公も専属で所属（移籍）できる。
   // 高田伸彦・桜庭和志・金原弘光・垣原賢人・高山善樹は時代イベントの moves でここへ移る。
   { name:'ヒクソン・グレイシ', promotion:'bride', ace:true,
     stats:{ hp:82, sta:88, dur:80, pow:72, spd:76, stand:70, throw:80, ground:97, cha:78, brain:84 } },

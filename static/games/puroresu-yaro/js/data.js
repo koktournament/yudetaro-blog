@@ -51,6 +51,19 @@ var PW_PROMOTIONS = {
     titleGate: 700, transferGate: 0,
     desc: 'U系最小・最古参。「関節技の鬼」藤腹喜明を組長に戴く少数精鋭。'
   },
+  bride: {
+    name: 'ブライド', short: 'ブライド', style: 'ukei', tier: 3, region: 'domestic', playable: true, noJoin: true,
+    founded: { y: 1997, m: 10 },
+    axisWin: 1.0, title: 'ブライド王座', color: '#a93226',
+    titleGate: 2500, transferGate: 1500,
+    desc: '総合格闘技の大舞台。1997年に産声を上げた「呼ばれる場所」は、やがて専属で契約する舞台にもなった。試合は全てVTルール。王座はブライド王座。'
+  },
+  free: {
+    name: 'フリー', short: 'フリー', style: 'ukei', tier: 1, region: 'domestic', playable: true, noJoin: true,
+    axisWin: 1.0, title: 'ブライド王座', color: '#7f8c8d',
+    titleGate: 2500, transferGate: 0,
+    desc: 'どの団体にも属さない、フリーの身。定期興行はなく、各地の舞台への参戦オファーでリングに上がる。王座はブライド王座だけが狙える。'
+  },
   shinnihon: {
     name: '真日本プロレス', short: '真日本', style: 'oudou', tier: 3, region: 'domestic', playable: false,
     axisWin: 0.35, title: '真日本ヘビー級王座', color: '#c0392b',
@@ -66,7 +79,7 @@ var PW_PROMOTIONS = {
     desc: '王道メジャー。四天王の激闘で武道館を沸かせる、もう一つの頂点。Uの側からは、対抗戦で戦う「外の世界」。'
   }
 };
-var PW_PROMOTION_ORDER = ['uwf', 'ufw', 'rings', 'fujihara', 'pancrase', 'shinnihon', 'zennihon'];
+var PW_PROMOTION_ORDER = ['uwf', 'ufw', 'rings', 'fujihara', 'pancrase', 'bride', 'shinnihon', 'zennihon'];
 
 // 対抗戦のライバル関係（団体ID→対戦相手の団体ID）。イベントとしての対抗戦でのみ使う。
 // UFW↔真日本は1995年の全面対抗戦の構図。リングズ↔バンクラスはU系同士の実力主義の競い合い。
@@ -226,9 +239,25 @@ var PW_STAT_PHASES = {
 };
 
 // ---------- ブライド（総合格闘技の舞台） ----------
-// PRIDEにあたる総合格闘技の舞台。所属団体ではなく「呼ばれる場所」。
-// 入門・移籍先にはならず、所属ファイターはブライド参戦の対戦相手としてのみ現れる。
+// PRIDEにあたる総合格闘技の舞台。旗揚げ当初は「呼ばれる場所」だったが、
+// 1997年10月以降は専属で所属（移籍）することもできる（PW_PROMOTIONS.bride）。
+// 所属ファイターはブライドのリングの対戦相手として現れる。
 var PW_BRIDE = { name: 'ブライド', founded: { y: 1997, m: 10 } };
+
+// ---------- 参戦先の舞台（フリー／ブライド所属／U団体所属へのオファー先） ----------
+// 2000年代の総合格闘技の舞台群。名称は実名を避けたもじり。
+// from/to: 舞台が存在する期間。gate: オファーが来るためのファン数の門番。
+// fanMult: 勝利時のファン倍率（敗北時はその3割）。weight: オファー先の抽選の重み。
+// opp: 対戦相手のプール（pancrase=バンクラス所属選手／vt=汎用VT相手／bride=ブライド所属／brideTop=ブライド最強格）。
+// oomisoka は12月専用の特別枠で、rollStageOffer が個別に扱う（ここでは倍率と相手だけ持つ）。
+var PW_STAGES = {
+  pancrase: { name: 'バンクラス参戦', from: { y: 1993, m: 9 }, fanMult: 3, gate: 200, weight: 30, opp: 'pancrase' },
+  deep:     { name: 'ディープ', from: { y: 2001, m: 1 }, fanMult: 4, gate: 600, weight: 22, opp: 'vt' },
+  ufo:      { name: 'ユーフォー', from: { y: 2002, m: 1 }, to: { y: 2003, m: 12 }, fanMult: 6, gate: 1500, weight: 12, opp: 'bride' },
+  heroz:    { name: "HERO'Z", from: { y: 2005, m: 1 }, to: { y: 2007, m: 12 }, fanMult: 7, gate: 2000, weight: 14, opp: 'bride' },
+  ufs:      { name: 'UFS', from: { y: 2000, m: 1 }, fanMult: 10, gate: 4000, weight: 5, opp: 'brideTop' },
+  oomisoka: { name: '大晦日の大舞台', fanMult: 10, gate: 0, weight: 0, opp: 'brideTop' }
+};
 
 // ---------- 主人公への問いかけ（デビュー3年目）と形質 ----------
 // いくつかの質問に答えていく形で、回答の組み合わせ（軸の合計）から形質が定まる。
