@@ -48,6 +48,7 @@ moves.forEach(function (mv) { if (mv.abs <= abs) map[mv.name] = mv.to; });
 st.npcMoves = map;
 }
 function effPromo(st, w) {
+syncNpcMoves(st);
 return (st.npcMoves && st.npcMoves[w.name]) || w.promotion;
 }
 // ---------- NPC選手の引退・死去（時代イベントの retires / returns を実体化） ----------
@@ -86,6 +87,52 @@ syncNpcMoves(st);
 syncNpcRetire(st);
 return wrestlers().filter(function (w) { return effPromo(st, w) === pid &&!st.npcRetired[w.name]; });
 }
+
+// ---------- NPC選手の能力の時代変化（覚醒・衰え・復活） ----------
+// data.js の PW_STAT_PHASES（名前→[{from, tag, stats}]）を、npcMoves と同じ再構築方式で
+// 現在日付まで適用し、state.npcPhases（名前→{stats, tag}）に保持する。旧セーブでも日付から復元できる。
+// stats は base への部分上書きで、複数の段階は時系列順に重なる（小橋の段階的上昇など）。
+function syncNpcPhases(st) {
+var abs = absOf(st.date.y, st.date.m);
+if (st._phaseAbs === abs && st.npcPhases) return;
+st._phaseAbs = abs;
+var phases = g.PW_STAT_PHASES || {};
+var map = {};
+wrestlers().forEach(function (w) {
+var list = phases[w.name];
+if (!list) return;
+var merged = null, tag = null;
+list.forEach(function (ph) {
+if (absOf(ph.from.y, ph.from.m) <= abs) {
+if (!merged) merged = Object.assign({}, w.stats);
+Object.assign(merged, ph.stats);
+tag = ph.tag;
+}
+});
+if (merged) map[w.name] = { stats: merged, tag: tag };
+});
+st.npcPhases = map;
+}
+// 選手の「今の」能力値（時代変化を反映）。フェイズ対象外の選手は base のまま
+function effStats(st, w) {
+if (!w) return {};
+syncNpcPhases(st);
+var e = st.npcPhases && st.npcPhases[w.name];
+return e? e.stats: w.stats;
+}
+// 現在その選手が覚醒・衰え等の途上にある場合、その一言（tag）を返す。なければ null
+function phaseTagOf(st, name) {
+syncNpcPhases(st);
+var e = st.npcPhases && st.npcPhases[name];
+return e? e.tag: null;
+}
+
+// ---------- ブライド（総合格闘技の舞台） ----------
+function brideFounded(st) {
+var f = (g.PW_BRIDE || {}).founded || { y: 1997, m: 10 };
+return absOf(st.date.y, st.date.m) >= absOf(f.y, f.m);
+}
+function bridePool(st) { return rosterOf(st, 'bride'); }
 
 // ---------- 能力の成長（天井は「伸びが三分の一になるライン」、本当の限界は天井+40） ----------
 // amt>0 の成長を適用し、実際に増えた整数分を返す。
@@ -187,6 +234,9 @@ stats: stats, potential: potential, fans: 0, peakFans: 0,
 wins: 0, losses: 0, draws: 0, matches: 0,
 titlesWon: 0, titleDefenses: 0, isChampion: false,
 vtWins: 0, vtLosses: 0, injuryCount: 0, injury: 0, // injury: 残り旬
+brideWins: 0, brideLosses: 0, lastBrideAbs: -99, lastBrideOfferAbs: -99, // ブライド参戦の記録と間隔
+trait: null, // デビュー3年目の問いかけで定まる形質（jissen/nekkyo/champion）
+acePromo: null, aceBeaten: {}, // 団体のエース（到達した団体ID／各団体のエース格を破った記録）
 lastInjurySceneAbs: -99, // 大怪我シーンのクールダウン管理（節目シーン集）
 promMonths: {}, lastMatchAbs: -99, lastTitleAbs: -99, lastTransferAbs: -99, lastVtAbs: -99,
 fatigueUntilAbs: -1, // 疲労で練習できない最終月（abs）。-1は疲労なし
@@ -199,10 +249,13 @@ firedScenes: {}, pendingScene: null, sceneQueue: [], // 節目シーン集の発
 policies: {}, // 団体方針フラグ（団体ID→方針ID）。グレイシーショック後の対応シーンで立ち、所属中のみ効く
 npcMoves: {}, // NPC選手の所属上書き（名前→団体ID）。時代イベントの移籍を実体化する
 npcRetired: {}, // NPC選手の引退・死去（名前→true）。時代イベントの retires/returns を実体化する
+npcPhases: {}, // NPC選手の能力の時代変化（名前→{stats, tag}）。PW_STAT_PHASES を日付から再構築する
 rookieStartAbs: 0, debutAbs: 0, mexicoStartAbs: 0,
 champions: {}, feud: null, mustTransfer: false, pendingSplit: null, pendingMonthly: null,
 pendingNomination: false, nominationCooldownAbs: -99,
 pendingMandatory: null, // 断れない必須試合のキュー（対抗戦の代表選出など）。{kind, id, oppPromo, fanMult, title}
+pendingBrideOffer: false, // ブライド参戦オファー（断れる通常オファー）
+pendingQuiz: null, // デビュー3年目の問いかけ（{step, scores, firstAxis}）
 recentBeats: [], // 実況の多様化用：直近の試合で使った実況文（重複回避）
 gracieShock: false, dissolved: {}, history: [], retireMatchDone: false
 };
@@ -328,6 +381,10 @@ rollMonthlyEvent(st, out);
 rollSpotEvent(st, out);
 // 対抗戦（1995年10月の当事者化／汎用の代表選出。どちらも「断れない試合」キューを使う）
 checkInterprom95(st, out);
+// ブライド参戦オファー／デビュー3年目の問いかけ／エース到達の判定
+rollBrideOffer(st, out);
+checkQuiz(st, out);
+checkAce(st, out);
 rollInterprom(st, out);
 // ファンの自然減（試合から遠ざかると忘れられる）
 if (st.phase === 'active' && abs - st.player.lastMatchAbs >= 2 && st.player.fans > 0) {
@@ -397,12 +454,12 @@ if (cur === 'PLAYER') return;
 var roster = rosterOf(st, pid);
 if (!roster.length) return;
 if (!cur) { // 空位：王座決定戦で新王者が決まることがある
-if (R() < 0.3) st.champions[pid] = weightedWrestler(roster, PROMOS[pid].style).name;
+if (R() < 0.3) st.champions[pid] = weightedWrestler(roster, PROMOS[pid].style, st).name;
 return;
 }
 if (R() < 0.05) {
 var others = roster.filter(function (w) { return w.name!== cur; });
-if (others.length) st.champions[pid] = weightedWrestler(others, PROMOS[pid].style).name;
+if (others.length) st.champions[pid] = weightedWrestler(others, PROMOS[pid].style, st).name;
 }
 });
 }
@@ -422,8 +479,8 @@ var w = STYLE_WEIGHTS[style] || STYLE_WEIGHTS.oudou, sum = 0, k;
 for (k in w) sum += stats[k] * w[k];
 return sum;
 }
-function weightedWrestler(roster, style) {
-var total = 0, arr = roster.map(function (w) { var c = composite(w.stats, style); total += c; return { w: w, c: c};});
+function weightedWrestler(roster, style, st) {
+var total = 0, arr = roster.map(function (w) { var c = composite(st? effStats(st, w): w.stats, style); total += c; return { w: w, c: c};});
 var x = R() * total;
 for (var i = 0; i < arr.length; i++) { x -= arr[i].c; if (x <= 0) return arr[i].w;}
 return arr[arr.length - 1].w;
@@ -475,7 +532,7 @@ spd: ['ドロップキック', '丸め込み', 'フライングボディアタ�
 }
 };
 function finisherPool(st, kind) {
-var style = kind === 'vt'? 'ukei': (PROMOS[st.promotionId] || {}).style;
+var style = (kind === 'vt' || kind === 'bride')? 'ukei': (PROMOS[st.promotionId] || {}).style;
 return FINISHERS_BY_STYLE[style] || FINISHERS_BY_STYLE.oudou;
 }
 function bestTech(stats) {
@@ -486,9 +543,9 @@ return best;
 function resolveMatch(st, opp, kind, opts) {
 opts = opts || {};
 var promo = PROMOS[st.promotionId];
-var style = kind === 'vt'? 'ukei': promo.style;
-var axisWin = kind === 'vt'? 1.0: promo.axisWin;
-var me = st.player.stats, op = opp.stats;
+var style = (kind === 'vt' || kind === 'bride')? 'ukei': promo.style;
+var axisWin = (kind === 'vt' || kind === 'bride')? 1.0: promo.axisWin;
+var me = st.player.stats, op = effStats(st, opp); // 相手の能力は時代変化を反映した現在値
 var myC = composite(me, style), opC = composite(op, style);
 var diff = myC - opC;
 if (kind === 'title') diff -= 7;
@@ -504,15 +561,17 @@ if (promo.style === 'death') quality += (me.dur + op.dur) / 2 * 0.18;
 if (kind === 'title') quality += 8;
 if (kind === 'feud') quality += 8;
 if (kind === 'interprom') quality += 6;
+if (kind === 'bride') quality += 6; // 大舞台の注目度
 if (kind === 'retirement') quality += 10;
+if (st.player.trait === 'nekkyo') quality += 4; // 形質：客を熱狂させるプロは試合の出来が上向く
 quality = clamp(Math.round(quality), 3, 99);
 // ファン増減
 var winComp = win? 1: (draw? 0: -1);
 var qualComp = (quality - 45) / 50;
 var base = 34 * (0.6 + promo.tier * 0.25) * (1 + Math.sqrt(Math.max(0, st.player.fans)) / 40);
-var mult = kind === 'title'? 3: kind === 'feud'? 1.8: kind === 'interprom'? (opts.fanMult || 2.2): kind === 'vt'? (win? 4: 1): kind === 'debut'? 1.5: 1;
+var mult = kind === 'title'? 3: kind === 'feud'? 1.8: kind === 'interprom'? (opts.fanMult || 2.2): kind === 'vt'? (win? 4: 1): kind === 'bride'? (win? 6: 1.5): kind === 'debut'? 1.5: 1;
 var delta = base * (axisWin * winComp + (1 - axisWin) * qualComp * 1.8) * (0.7 + me.cha / 120) * mult;
-if (kind === 'vt' &&!win &&!draw) {
+if ((kind === 'vt' || kind === 'bride') &&!win &&!draw) {
 var statusF = (st.player.titlesWon > 0 || st.player.fans > 6000)? 2.2: (absOf(st.date.y, st.date.m) - st.debutAbs < 24? 0.35: 1);
 delta *= statusF;
 }
@@ -521,9 +580,21 @@ delta = Math.round(delta);
 // 団体方針（グレイシーショック後の対応）の実効。ファンが増える場合にだけ、控えめに乗る
 if (delta > 0 && orgPolicy(st) === 'gekito' && quality >= 70) delta = Math.round(delta * 1.15); // 善日本：激闘の重み
 if (delta > 0 && kind === 'normal' && orgPolicy(st) === 'local') delta = Math.round(delta * 1.1); // WRA／みちのぐ：地方興行の再評価
+// 形質（デビュー3年目の問いかけ）の実効
+if (st.player.trait === 'jissen' && (kind === 'vt' || kind === 'bride') && win) delta = Math.round(delta * 1.25); // 実戦の求道者：真剣勝負での勝利の重み
+if (st.player.trait === 'nekkyo' && delta > 0) delta = Math.round(delta * 1.1); // 熱狂させるプロ：ファンの伸び
+if (st.player.trait === 'champion' && kind === 'title' && delta > 0) delta = Math.round(delta * 1.3); // 頂点を獲る男：王座戦の重み
+// エースの実効：団体の顔として、王座戦・防衛戦でのファンの伸びが良くなる
+if (delta > 0 && st.player.acePromo && st.player.acePromo === st.promotionId && (kind === 'title' || opts.defense)) delta = Math.round(delta * 1.2);
 // 記録
 st.player.matches++;
 if (win) st.player.wins++; else if (draw) st.player.draws++; else st.player.losses++;
+if (kind === 'bride') { if (win) st.player.brideWins = (st.player.brideWins || 0) + 1; else if (!draw) st.player.brideLosses = (st.player.brideLosses || 0) + 1;}
+// 所属団体のエース格を破った記録（エース到達の条件の一つ）
+if (win && opp.ace && st.promotionId && effPromo(st, opp) === st.promotionId) {
+if (!st.player.aceBeaten) st.player.aceBeaten = {};
+st.player.aceBeaten[st.promotionId] = true;
+}
 st.player.lastMatchAbs = absOf(st.date.y, st.date.m);
 st.player.fans = Math.max(0, st.player.fans + delta);
 st.player.peakFans = Math.max(st.player.peakFans, st.player.fans);
@@ -551,8 +622,8 @@ return { win: win, draw: draw, quality: quality, fanDelta: delta, injury: inj, l
 }
 function rollInjury(st, opp, kind, promo) {
 var baseP = { oudou:.02, ukei:.03, death:.08, indie:.025, lucha:.03, america:.025}[promo.style] ||.025;
-if (kind === 'vt') baseP =.06;
-baseP += (opp.stats.pow - st.player.stats.dur) / 800;
+if (kind === 'vt' || kind === 'bride') baseP =.06;
+baseP += (effStats(st, opp).pow - st.player.stats.dur) / 800;
 if (R() < Math.max(0.01, baseP)) {
 var table = [1, 1, 1, 2, 2, 2, 3, 3, 4, 4, 5, 6];
 var months = pick(table); // 最大半年
@@ -889,7 +960,11 @@ retireFinishLose: [
 vtFinishWin: [
 '{F}で一本！　真剣勝負のリングで、プロレスラーの意地を見せた。',
 '最後は{F}。異種格闘技のリングで、{M}がプロレスの強さを証明した。',
-'{F}が極まった。プロレスラーが、真剣勝負の場で勝った。']
+'{F}が極まった。プロレスラーが、真剣勝負の場で勝った。'],
+brideIntro: [
+'ゴング。総合格闘技「ブライド」のリング。プロレスの常識が通用しない場所で、{M}の真剣勝負が始まる。',
+'ブライドのリングに上がった。観客の質も、空気も、プロレスの会場とはまるで違う。懸かっているのは、プロレスラーの威信だ。',
+'大舞台のゴングが鳴った。対するは、総合の世界で生きてきた男。逃げ場のない真剣勝負が始まる。']
 };
 function chooseBeatSkeleton(fam, kind, win, draw, quality, diff) {
 if (draw) return 'attrition';
@@ -911,12 +986,12 @@ return 'standard';
 function matchBeats(st, opp, kind, win, draw, quality, opts) {
 opts = opts || {};
 var me = st.player, my = me.name, op = opp.name;
-var style = kind === 'vt'? 'ukei': (PROMOS[st.promotionId] || {}).style;
-var fam = kind === 'vt' || style === 'ukei'? 'shoot': style === 'death'? 'death': 'std';
+var style = (kind === 'vt' || kind === 'bride')? 'ukei': (PROMOS[st.promotionId] || {}).style;
+var fam = kind === 'vt' || kind === 'bride' || style === 'ukei'? 'shoot': style === 'death'? 'death': 'std';
 var F = BEAT_POOLS[fam];
 var pool = finisherPool(st, kind);
 var fin = pick(pool[bestTech(me.stats)]);
-var opFin = pick(pool[bestTech(opp.stats)]);
+var opFin = pick(pool[bestTech(effStats(st, opp))]);
 function mv() { return pick(pool[pick(['stand', 'throw', 'ground', 'pow', 'spd'])]); }
 function fill(t) {
 var s = String(t).split('{M}').join(my).split('{O}').join(op)
@@ -937,7 +1012,7 @@ return txt;
 }
 function line(p, shake) { return { t: take(p), shake:!!shake }; }
 // 骨格の選択（実力差は勝敗決定と同じ総合力で測る。王座戦の補正も合わせる）
-var diff = composite(me.stats, style) - composite(opp.stats, style);
+var diff = composite(me.stats, style) - composite(effStats(st, opp), style);
 if (kind === 'title') diff -= 7;
 var skel = chooseBeatSkeleton(fam, kind, win, draw, quality, diff);
 var B = [];
@@ -947,6 +1022,7 @@ if (kind === 'title') introPool = BEAT_KIND.titleIntro;
 else if (opts.defense) introPool = BEAT_KIND.defenseIntro;
 else if (kind === 'feud') introPool = BEAT_KIND.feudIntro;
 else if (kind === 'interprom') introPool = BEAT_KIND.interpromIntro;
+else if (kind === 'bride') introPool = BEAT_KIND.brideIntro;
 B.push(line(introPool, false));
 function ex(mine) { return line(mine? F.atk: F.def, false); }
 function exchanges(n) { var first = R() < 0.5; for (var i = 0; i < n; i++) B.push(ex((i % 2 === 0) === first)); }
@@ -958,7 +1034,7 @@ else if (kind === 'title') p = win? BEAT_KIND.titleFinishWin: BEAT_KIND.titleFin
 else if (kind === 'interprom') p = win? BEAT_KIND.interpromFinishWin: BEAT_KIND.interpromFinishLose;
 else if (kind === 'feud') p = win? BEAT_KIND.feudFinishWin: BEAT_KIND.feudFinishLose;
 else if (kind === 'retirement') p = win? BEAT_KIND.retireFinishWin: BEAT_KIND.retireFinishLose;
-else if (kind === 'vt' && win) p = BEAT_KIND.vtFinishWin;
+else if ((kind === 'vt' || kind === 'bride') && win) p = BEAT_KIND.vtFinishWin;
 else p = win? F.finishWin: F.finishLose;
 B.push(line(p,!draw));
 }
@@ -1047,7 +1123,7 @@ var rookieShare = careerM < 12? 0.7: 0.45;
 return genericOpponent(st, R() < rookieShare? 'rookie': 'foreigner');
 }
 // キャリア初期は格下中心
-var sorted = roster.slice().sort(function (a, b) { return composite(a.stats, PROMOS[pid].style) - composite(b.stats, PROMOS[pid].style);});
+var sorted = roster.slice().sort(function (a, b) { return composite(effStats(st, a), PROMOS[pid].style) - composite(effStats(st, b), PROMOS[pid].style);});
 var pool = careerM >= 0 && careerM < 12 && sorted.length > 2? sorted.slice(0, Math.ceil(sorted.length * 0.6)): sorted;
 return pick(pool);
 }
@@ -1092,7 +1168,7 @@ if (c.length) return c[0];
 }
 var ace = roster.filter(function (w) { return w.ace;});
 if (ace.length) return ace[0];
-return weightedWrestler(roster, (PROMOS[st.promotionId] || {}).style || 'oudou');
+return weightedWrestler(roster, (PROMOS[st.promotionId] || {}).style || 'oudou', st);
 }
 function queueMandatory(st, out, m, notice) {
 st.pendingMandatory = m;
@@ -1142,6 +1218,112 @@ st.firedSpot.pw_taikou_generic = true;
 var txt = PROMOS[rival].name + 'との全面対抗戦が組まれ、' + PROMOS[st.promotionId].name + 'の代表に選ばれた。団体の看板を背負う大一番だ。この指名に、断るという選択肢はなかった。';
 queueMandatory(st, out, { kind: 'interprom', id: 'taikouGen', oppPromo: rival, fanMult: 2.2, title: '全面対抗戦・代表戦' },
 { kind: 'mandatory', mandatoryId: 'taikouGen', title: '全面対抗戦――代表に選ばれた', text: txt });
+}
+
+// ---------- ブライド参戦（オファー制） ----------
+// ブライドは所属団体ではなく「呼ばれる場所」。参戦はオファーの形で届き、断ることもできる
+// （対抗戦の代表選出のような必須試合とは別扱い。ただし真日本のVT指名経由は指名制のまま）。
+// 門番：ファン800人以上＋寝技・立ち技の平均が一定以上（または王座獲得経験）。
+// 藤腹組の方針 shomei（証明の場）があると門が下がり、誘いの確率も上がる。形質 jissen も門が少し下がる。
+function brideGateOk(st) {
+var skill = (st.player.stats.ground + st.player.stats.stand) / 2;
+var gate = orgPolicy(st) === 'shomei'? 50: st.player.trait === 'jissen'? 54: 58;
+return st.player.fans >= 800 && (skill >= gate || st.player.titlesWon > 0);
+}
+function rollBrideOffer(st, out) {
+if (!brideFounded(st)) return;
+if (st.phase!== 'active' || st.pendingBrideOffer || st.pendingMandatory || st.mustTransfer) return;
+if (st.player.injury > 0) return;
+var abs = absOf(st.date.y, st.date.m);
+if (abs - (st.player.lastBrideOfferAbs == null? -99: st.player.lastBrideOfferAbs) < 6) return; // 誘いの間隔
+if (abs - (st.player.lastBrideAbs == null? -99: st.player.lastBrideAbs) < 2) return; // 参戦直後は空ける
+if (!brideGateOk(st)) return;
+if (!bridePool(st).length) return;
+var chance = orgPolicy(st) === 'shomei'? 0.22: 0.11;
+if (R() >= chance) return;
+st.player.lastBrideOfferAbs = abs;
+st.pendingBrideOffer = true;
+out.notices.push({ kind: 'brideOffer', title: 'ブライドからの参戦オファー', text: '総合格闘技「ブライド」から、参戦のオファーが届いた。プロレスのリングとは違う、本物の強さだけが問われる舞台だ。受けるか、断るかは自分で決められる。' });
+pushHistory(st, 'ブライドから参戦オファーが届いた。');
+}
+function declineBride(st) {
+st.pendingBrideOffer = false;
+return { lines: ['ブライドからのオファーを断った。今は、自分のリングに集中する。'] };
+}
+// ブライド参戦の試合を実行する（相手はブライド所属ファイターから。格が足りなければ最強格は来ない）
+function doBrideMatch(st, out) {
+var pool = bridePool(st);
+if (!pool.length) return null;
+var myC = composite(st.player.stats, 'ukei');
+var sorted = pool.slice().sort(function (a, b) { return composite(effStats(st, a), 'ukei') - composite(effStats(st, b), 'ukei'); });
+var cand = sorted.filter(function (w) { return composite(effStats(st, w), 'ukei') <= myC + 16; });
+if (!cand.length) cand = [sorted[0]];
+if (myC >= 76) cand = sorted; // 強者には最強格（ヒクソン・桜庭級）も立ちはだかる
+var opp = weightedWrestler(cand, 'ukei', st);
+var res = resolveMatch(st, opp, 'bride');
+st.player.lastBrideAbs = absOf(st.date.y, st.date.m);
+pushHistory(st, 'ブライドに参戦。対 ' + opp.name + '、' + (res.win? '勝利': res.draw? '引き分け': '敗北') + '。');
+return res;
+}
+
+// ---------- 主人公への問いかけ（デビュー3年目）と形質 ----------
+// デビューから36ヶ月が経った月送りで1回だけ発火する。旧セーブでその月を過ぎていれば
+// abs - debutAbs === 36 を満たさないため、遡って発火することはない（節目シーンと同じ扱い）。
+function checkQuiz(st, out) {
+if (st.phase!== 'active' ||!st.debutAbs) return;
+if (st.player.trait || st.pendingQuiz) return;
+if (absOf(st.date.y, st.date.m) - st.debutAbs!== 36) return;
+st.pendingQuiz = { step: 0, scores: { jissen: 0, nekkyo: 0, champion: 0 }, firstAxis: null };
+out.notices.push({ kind: 'quiz', title: 'デビュー3年――自分はどうしたいのか', text: 'デビューから3年が経った。若手の時間は、終わりつつある。――自分は、どういうレスラーになりたいのか。' });
+}
+function answerQuiz(st, idx) {
+var qz = st.pendingQuiz;
+if (!qz) return { lines: [] };
+var qs = g.PW_QUIZ || [];
+var q = qs[qz.step];
+if (!q) { st.pendingQuiz = null; return { lines: [] }; }
+var c = q.choices[idx] || q.choices[0];
+if (qz.step === 0) qz.firstAxis = c.axis;
+qz.scores[c.axis] = (qz.scores[c.axis] || 0) + 1;
+var lines = ['「' + c.label + '」――そう答えた。'];
+qz.step++;
+if (qz.step < qs.length) return { lines: lines };
+// 形質の決定：最多の軸。同点の場合は最初の問いの答え、それも並べば jissen→champion→nekkyo の順
+var order = ['jissen', 'champion', 'nekkyo'];
+var best = null, bs = -1;
+order.forEach(function (ax) {
+var s = qz.scores[ax] || 0;
+if (s > bs || (s === bs && ax === qz.firstAxis)) { best = ax; bs = s; }
+});
+st.pendingQuiz = null;
+st.player.trait = best;
+var tr = (g.PW_TRAITS || {})[best];
+lines.push('問いへの答えが、一つの形に結晶した。――自分のプロレスは、ここから変わっていく。');
+lines.push('【形質：' + (tr? tr.name: best) + '】' + (tr? tr.desc: ''));
+pushHistory(st, 'デビュー3年の問いかけを経て、形質「' + (tr? tr.name: best) + '」が定まった。');
+return { lines: lines };
+}
+
+// ---------- 主人公が団体のエースになる展開 ----------
+// 到達条件（全てを満たす）：
+//   1. その団体の現王者である（st.champions[pid] === 'PLAYER'）
+//   2. 王座防衛を1回以上果たしている
+//   3. その団体のエース格の選手に勝利したことがある（aceBeaten）
+//   4. ファン数が、その団体の王座挑戦条件（titleGate）の2倍以上
+// 就任は月送りで判定し、シーンを出す。移籍すると座を失う（transfer で解除）。
+function checkAce(st, out) {
+if (st.phase!== 'active' ||!st.promotionId) return;
+var pid = st.promotionId;
+if (st.player.acePromo === pid) return;
+var promo = PROMOS[pid];
+if (!promo) return;
+if (st.champions[pid]!== 'PLAYER') return;
+if ((st.player.titleDefenses || 0) < 1) return;
+if (!(st.player.aceBeaten && st.player.aceBeaten[pid])) return;
+if (st.player.fans < promo.titleGate * 2) return;
+st.player.acePromo = pid;
+pushHistory(st, promo.name + 'のエース――団体の顔として認められた。');
+fireScene(st, out, 'ace', { once: 'ace_' + pid, ctx: { org: pid } });
 }
 
 // ---------- 月末ランダムイベント ----------
@@ -1474,7 +1656,12 @@ for (var k in menu.gains) {
 var cur = st.player.stats[k];
 var dim = cur >= 85? 0.15: cur >= 75? 0.35: cur >= 65? 0.6: 1;
 var polF = (orgPolicy(st) === 'sogo' && (k === 'ground' || k === 'stand'))? 1.2: 1; // 団体方針：総合への舵
-var amt = Math.max(0, Math.round(menu.gains[k] * ageF * ctxF * genF * dim * polF + (R() - 0.3)));
+// 形質（デビュー3年目の問いかけ）の実効：志向に合った練習の伸びが良くなる
+var traitF = 1;
+if (st.player.trait === 'jissen' && (k === 'ground' || k === 'stand')) traitF = 1.25;
+else if (st.player.trait === 'nekkyo' && (k === 'cha' || k === 'brain')) traitF = 1.25;
+else if (st.player.trait === 'champion' && (k === 'pow' || k === 'throw')) traitF = 1.15;
+var amt = Math.max(0, Math.round(menu.gains[k] * ageF * ctxF * genF * dim * polF * traitF + (R() - 0.3)));
 if (amt > 0) {
 var dTr = growStat(st, k, amt);
 if (dTr > 0) gained.push(g.PW_STAT_NAMES[k] + '+' + dTr);
@@ -1546,7 +1733,7 @@ var kind = 'normal';
 if (st.feud) kind = 'feud';
 var wasChamp = st.player.isChampion;
 var defense = wasChamp && kind === 'normal' && R() < 0.15;
-if (defense) { var droster = rosterOf(st, st.promotionId); if (droster.length) opp = weightedWrestler(droster, PROMOS[st.promotionId].style); }
+if (defense) { var droster = rosterOf(st, st.promotionId); if (droster.length) opp = weightedWrestler(droster, PROMOS[st.promotionId].style, st); }
 var res = resolveMatch(st, opp, kind, defense? { defense: true }: null);
 out.lines = res.lines; out.beats = res.beats; out.skeleton = res.skeleton;
 if (defense) {
@@ -1576,7 +1763,7 @@ var champ = champName? wrestlers().filter(function (w) { return w.name === champ
 var vacant =!champ;
 if (vacant) { // 空位の場合は王座決定戦：団体のエース格とベルトを争う
 var vroster = rosterOf(st, st.promotionId);
-champ = vroster.filter(function (w) { return w.ace; })[0] || (vroster.length? weightedWrestler(vroster, promo.style): null);
+champ = vroster.filter(function (w) { return w.ace; })[0] || (vroster.length? weightedWrestler(vroster, promo.style, st): null);
 if (!champ) { out.lines = ['王座は空位だが、決定戦の相手もいない。']; break;}
 champName = champ.name;
 }
@@ -1640,10 +1827,29 @@ out.lines.push('（' + PROMOS[pm.oppPromo].name + 'との対抗戦・代表戦�
 pushHistory(st, PROMOS[pm.oppPromo].name + 'との対抗戦（代表戦）。対 ' + mopp.name + '、' + (rm.win? '勝利': rm.draw? '引き分け': '敗北') + '。');
 consume(); break;
 }
+case 'bride': {
+// ブライド参戦（オファーを受けた場合のみ。通常オファーなので断ることもできる）
+if (!st.pendingBrideOffer) { out.lines = ['ブライドからのオファーは来ていない。']; break;}
+if (st.phase!== 'active') { out.lines = ['今は参戦できない。']; break;}
+if (st.player.injury > 0) { out.lines = ['怪我で欠場中だ。オファーは回復を待ってくれない。']; st.pendingBrideOffer = false; break;}
+st.pendingBrideOffer = false;
+var rb = doBrideMatch(st, out);
+if (!rb) { out.lines = ['ブライドの大会は、今は開かれていない。']; break;}
+out.lines = rb.lines; out.beats = rb.beats; out.skeleton = rb.skeleton;
+out.lines.push('（総合格闘技「ブライド」への参戦）');
+consume(); break;
+}
 case 'vtAccept': {
 if (!st.pendingNomination) { out.lines = ['指名は来ていない。']; break;}
 st.pendingNomination = false;
 out.lines = ['象徴の指名を受けた。逃げ場はない。'];
+// 指名の行き先が、旗揚げしたブライドのリングになる場合がある
+if (brideFounded(st) && R() < 0.5 && bridePool(st).length) {
+out.lines.push('行き先は、総合格闘技「ブライド」のリングだった。');
+var rb2 = doBrideMatch(st, out);
+if (rb2) { out.lines = out.lines.concat(rb2.lines); if (rb2.beats) out.beats = rb2.beats; consume(); }
+break;
+}
 var saveAbs = st.player.lastVtAbs; st.player.lastVtAbs = -99;
 var rr = doAction(st, { type: 'vt'});
 st.player.lastVtAbs = Math.max(saveAbs, st.player.lastVtAbs);
@@ -1666,6 +1872,10 @@ if (!waived && abs - st.player.lastTransferAbs < 3) { out.lines = ['移籍の間
 if (st.player.isChampion) { vacateTitle(st); out.lines.push('王座を返上した。');}
 var from = PROMOS[st.promotionId];
 var fromId = st.promotionId;
+if (st.player.acePromo === fromId) { // エースの座は移籍で失う。新しい団体ではまた登り直し
+st.player.acePromo = null;
+out.lines.push('団体の顔――エースの座は、置いていくことになった。');
+}
 st.promotionId = action.to;
 st.player.lastTransferAbs = abs;
 if (!waived) { // 自発的移籍はファンの恨みを買う（必須移籍は減らない）
@@ -1777,6 +1987,8 @@ resolveSceneChoice: resolveSceneChoice, leaderName: leaderName,
 potentialHints: potentialHints, isFatigued: isFatigued,
 hpNow: hpNow, hpMax: hpMax, transferFanAfter: transferFanAfter, transferLossRate: transferLossRate,
 doRetirementMatch: doRetirementMatch, pickAfterlife: pickAfterlife,
+effStats: effStats, phaseTagOf: phaseTagOf, brideFounded: brideFounded,
+answerQuiz: answerQuiz, declineBride: declineBride,
 rosterOf: rosterOf, effPromo: effPromo, isRetired: isRetired, orgPolicy: orgPolicy,
 playerAge: playerAge, composite: composite, dateStr: dateStr, dateStrM: dateStrM,
 setRng: function (fn) { R = fn;}

@@ -38,7 +38,9 @@ var PW_WRESTLERS = [
   { name:'中野龍夫', promotion:'ufw',
     stats:{ hp:74, sta:76, dur:74, pow:72, spd:68, stand:78, throw:60, ground:76, cha:58, brain:62 } },
   { name:'田村潔史', promotion:'ufw',
-    stats:{ hp:76, sta:84, dur:74, pow:68, spd:84, stand:86, throw:60, ground:84, cha:66, brain:70 } },
+    stats:{ hp:74, sta:80, dur:72, pow:66, spd:82, stand:80, throw:58, ground:78, cha:60, brain:64 } },
+  { name:'桜庭和志', promotion:'ufw',
+    stats:{ hp:72, sta:78, dur:70, pow:64, spd:76, stand:74, throw:62, ground:76, cha:62, brain:66 } },
   // リングズ (rings)
   { name:'前田月明', promotion:'rings', ace:true, champion:true,
     stats:{ hp:86, sta:86, dur:86, pow:88, spd:80, stand:94, throw:82, ground:90, cha:92, brain:88 } },
@@ -98,5 +100,30 @@ var PW_WRESTLERS = [
   { name:'エル・サタニゴ', promotion:'clml',
     stats:{ hp:78, sta:80, dur:78, pow:74, spd:80, stand:82, throw:84, ground:66, cha:76, brain:80 } },
   { name:'エル・イホ・デル・サンド', promotion:'clml',
-    stats:{ hp:76, sta:82, dur:74, pow:68, spd:86, stand:84, throw:86, ground:64, cha:80, brain:82 } }
+    stats:{ hp:76, sta:82, dur:74, pow:68, spd:86, stand:84, throw:86, ground:64, cha:80, brain:82 } },
+  // ブライド (bride) ― 総合格闘技の舞台の所属ファイター。
+  // 団体ではないため入門・移籍先にはならず、ブライド参戦の対戦相手としてのみ現れる。
+  // 高田伸彦・桜庭和志は1997年10月の時代イベントの moves でここへ移る。
+  { name:'ヒクソン・グレイシ', promotion:'bride', ace:true,
+    stats:{ hp:82, sta:88, dur:80, pow:72, spd:76, stand:70, throw:80, ground:97, cha:78, brain:84 } },
+  { name:'ホイス・グレイシ', promotion:'bride',
+    stats:{ hp:76, sta:86, dur:74, pow:62, spd:74, stand:58, throw:76, ground:93, cha:74, brain:80 } },
+  { name:'ヘンゾ・グレイシ', promotion:'bride',
+    stats:{ hp:78, sta:82, dur:76, pow:70, spd:72, stand:74, throw:72, ground:90, cha:66, brain:76 } },
+  { name:'ホイラー・グレイシ', promotion:'bride',
+    stats:{ hp:74, sta:80, dur:72, pow:64, spd:78, stand:66, throw:70, ground:88, cha:60, brain:72 } },
+  { name:'マーク・コルマン', promotion:'bride',
+    stats:{ hp:86, sta:82, dur:86, pow:94, spd:60, stand:78, throw:95, ground:84, cha:64, brain:62 } },
+  { name:'モーリス・スミズ', promotion:'bride',
+    stats:{ hp:82, sta:80, dur:82, pow:84, spd:82, stand:96, throw:44, ground:55, cha:70, brain:64 } },
+  { name:'雷電', promotion:'bride',
+    stats:{ hp:95, sta:55, dur:94, pow:96, spd:30, stand:70, throw:80, ground:50, cha:76, brain:55 } },
+  { name:'小川直哉', promotion:'bride',
+    stats:{ hp:84, sta:80, dur:82, pow:88, spd:62, stand:72, throw:90, ground:78, cha:80, brain:66 } },
+  { name:'バンダレイ・シルバ', promotion:'bride',
+    stats:{ hp:84, sta:84, dur:86, pow:90, spd:78, stand:94, throw:64, ground:72, cha:84, brain:66 } },
+  { name:'イゴール・ボフチャンチン', promotion:'bride',
+    stats:{ hp:86, sta:84, dur:90, pow:95, spd:66, stand:92, throw:70, ground:68, cha:58, brain:60 } },
+  { name:'須藤ゲンキ', promotion:'bride',
+    stats:{ hp:74, sta:82, dur:70, pow:62, spd:90, stand:80, throw:66, ground:82, cha:88, brain:78 } }
 ];

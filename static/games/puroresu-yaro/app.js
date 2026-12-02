@@ -67,6 +67,7 @@ var h = '<header class="summary">' +
 '<span class="sum-fans">ファン <b>' + fans(p.fans) + '</b></span>' +
 '<span class="sum-hp">HP <b>' + PWEngine.hpNow(S) + '</b>/' + PWEngine.hpMax(S) + '</span>' +
 (p.isChampion? '<span class="badge gold">🏆 王者</span>': '') +
+(p.acePromo && p.acePromo === S.promotionId? '<span class="badge gold">⭐ エース</span>': '') +
 (p.injury > 0? '<span class="badge">負傷・残り約' + Math.ceil(p.injury / 2) + 'ヶ月</span>': '') +
 (PWEngine.hpNow(S) < 10? '<span class="badge">HP不足・練習不可</span>': '') +
 (PWEngine.isFatigued(S)? '<span class="badge">疲労・練習不可</span>': '') +
@@ -99,9 +100,16 @@ return '<div class="kv">' +
 '<div><span>身長</span><span>' + p.height + 'cm</span></div>' +
 '<div><span>行動力HP</span><span>' + PWEngine.hpNow(S) + ' / ' + PWEngine.hpMax(S) + '（練習で-10、休養で+50）</span></div>' +
 (p.genius? '<div><span>素質</span><b style="color:var(--accent2)">★ 天才の片鱗がある</b></div>': '') +
+(p.trait && PW_TRAITS[p.trait]? '<div><span>形質</span><b>' + esc(PW_TRAITS[p.trait].name) + '</b></div>': '') +
+(p.acePromo && PW_PROMOTIONS[p.acePromo]? '<div><span>肩書き</span><b style="color:var(--accent2)">⭐ ' + esc(PW_PROMOTIONS[p.acePromo].short) + 'のエース（団体の顔）</b></div>': '') +
 '</div>';
 }
-function profileHTML() { return profileKvHTML() + statsHTML();}
+function profileHTML() {
+var p = S.player;
+var h = profileKvHTML();
+if (p.trait && PW_TRAITS[p.trait]) h += '<p class="dim">' + esc(PW_TRAITS[p.trait].desc) + '</p>';
+return h + statsHTML();
+}
 function recordHTML() {
 var p = S.player, pr = promo();
 var champ = S.promotionId? S.champions[S.promotionId]: null;
@@ -109,6 +117,7 @@ return '<div class="kv">' +
 '<div><span>戦績</span><span>' + p.matches + '戦 ' + p.wins + '勝 ' + p.losses + '敗 ' + p.draws + '分</span></div>' +
 '<div><span>王座獲得</span><span>' + p.titlesWon + '回（防衛 ' + p.titleDefenses + '回）</span></div>' +
 '<div><span>VT戦績</span><span>' + p.vtWins + '勝 ' + p.vtLosses + '敗</span></div>' +
+((p.brideWins || p.brideLosses)? '<div><span>ブライド戦績</span><span>' + (p.brideWins || 0) + '勝 ' + (p.brideLosses || 0) + '敗</span></div>': '') +
 '<div><span>ピーク人気</span><span>ファン ' + fans(p.peakFans) + '人</span></div>' +
 '<div><span>怪我の回数</span><span>' + p.injuryCount + '回</span></div>' +
 (pr? '<div><span>' + esc(pr.short) + 'の現王者</span><span>' + (champ === 'PLAYER'? '自分': esc(champ || '空位')) + '</span></div>': '') +
@@ -118,7 +127,7 @@ return '<div class="kv">' +
 
 // ---------- 通知（情報系は場面の下にカード、判断系はポップアップへ） ----------
 function isDecision(n) {
-return!!(n.splitChoice || n.kind === 'nomination' || n.kind === 'mandatory' || n.kind === 'mexicoChoice' || n.kind === 'monthlyChoice' || n.kind === 'spotChoice' || n.kind === 'sceneChoice' || n.mustTransfer);
+return!!(n.splitChoice || n.kind === 'nomination' || n.kind === 'mandatory' || n.kind === 'mexicoChoice' || n.kind === 'monthlyChoice' || n.kind === 'spotChoice' || n.kind === 'sceneChoice' || n.kind === 'brideOffer' || n.kind === 'quiz' || n.mustTransfer);
 }
 function noticeCardHTML(n) {
 return '<div class="notice' + (n.kind === 'world'? ' world': '') + (n.kind === 'debut'? ' debut': '') + '"><div class="n-title">' + esc(n.title || 'ニュース') + '</div>' + esc(n.text || '') + '</div>';
@@ -216,10 +225,22 @@ return '<div class="org-row"><div class="org-main"><div class="o-name" style="co
 }
 
 // ---------- 検討ページ（団体詳細） ----------
+var STAT_SHORT = { hp: 'HP', sta: 'スタ', dur: '耐久', pow: 'パワ', spd: '速', stand: '立ち', throw: '投げ', ground: '寝技', cha: 'カリ', brain: '脳' };
 function rosterNamesHTML(pid) {
 var roster = PWEngine.rosterOf(S, pid);
 if (!roster.length) return '<span class="dim">所属選手データなし</span>';
-return roster.map(function (w) { return esc(w.name) + (w.ace? ' ★': '');}).join('、');
+var champ = S.champions[pid];
+return '<div class="roster-detail">' + roster.map(function (w) {
+var es = PWEngine.effStats(S, w);
+var tag = PWEngine.phaseTagOf(S, w.name);
+var badges = (w.ace? '<span class="badge plain">エース格</span>': '') +
+(champ === w.name? '<span class="badge gold">王者</span>': '') +
+(tag? '<span class="badge ' + (tag === '衰え'? 'phase-down': 'phase-up') + '">' + tag + '</span>': '');
+var stats = PW_STAT_KEYS.map(function (k) { return STAT_SHORT[k] + ' ' + es[k]; }).join('／');
+return '<div class="r-row"><div class="r-head"><b>' + esc(w.name) + '</b>' + badges + '</div>' +
+'<div class="r-stats">' + stats + '</div></div>';
+}).join('') + '</div>' +
+'<p class="dim">能力は現在の値。時代とともに覚醒したり、衰えたりする選手もいる。</p>';
 }
 function examineHTML() {
 var pid = ui.orgId, pr = PW_PROMOTIONS[pid];
@@ -402,6 +423,9 @@ var splitN = findNotice(function (n) { return n.splitChoice;});
 if (splitN || S.pendingSplit) return { type: 'split', notice: splitN};
 var nomN = findNotice(function (n) { return n.kind === 'nomination';});
 if (nomN || S.pendingNomination) return { type: 'nomination', notice: nomN};
+var brideN = findNotice(function (n) { return n.kind === 'brideOffer';});
+if (brideN || S.pendingBrideOffer) return { type: 'brideOffer', notice: brideN};
+if (S.pendingQuiz) return { type: 'quiz', quiz: S.pendingQuiz};
 var manN = findNotice(function (n) { return n.kind === 'mandatory';});
 if (manN || S.pendingMandatory) return { type: 'mandatory', notice: manN};
 var mexN = findNotice(function (n) { return n.kind === 'mexicoChoice';});
@@ -455,6 +479,15 @@ btns = '<button class="primary" onclick="PWUI.act({type:\'vtAccept\'})">指名�
 title = esc((pop.notice && pop.notice.title) || '全面対抗戦――代表に選ばれた');
 text = esc((pop.notice && pop.notice.text) || '団体の代表に選ばれた。団体の看板を背負う一戦だ。この指名に、断るという選択肢はない。');
 btns = '<button class="primary" onclick="PWUI.act({type:\'mandatory\'})">代表戦に出場する</button>';
+} else if (pop.type === 'brideOffer') {
+title = esc((pop.notice && pop.notice.title) || 'ブライドからの参戦オファー');
+text = esc((pop.notice && pop.notice.text) || '総合格闘技「ブライド」から、参戦のオファーが届いた。プロレスのリングとは違う、本物の強さだけが問われる舞台だ。このオファーは、断ることもできる。');
+btns = '<button class="primary" onclick="PWUI.act({type:\'bride\'})">参戦する</button><button class="ghost" onclick="PWUI.brideDecline()">断る</button>';
+} else if (pop.type === 'quiz') {
+var qz2 = pop.quiz, qq = (window.PW_QUIZ || [])[qz2.step];
+title = '自分への問いかけ（' + (qz2.step + 1) + '／' + (window.PW_QUIZ || []).length + '）';
+text = (qz2.step === 0? 'デビューから3年が経った。若手の時間は、終わりつつある。――自分は、どういうレスラーになりたいのか。\n': '') + (qq? qq.q: '');
+btns = qq? qq.choices.map(function (c, i) { return '<button class="' + (i === 0? 'primary': '') + '" onclick="PWUI.quizChoice(' + i + ')">' + esc(c.label) + '</button>';}).join(''): '';
 } else if (pop.type === 'mexico') {
 title = esc((pop.notice && pop.notice.title) || 'メキシコでの半年が過ぎた');
 text = esc((pop.notice && pop.notice.text) || 'アレナで名前を覚えられ始めた。メキシコに残るか、日本へ逆輸入されるか。進路を選ぶ時が来た。');
@@ -560,6 +593,15 @@ if (S.firedScenes === undefined) S.firedScenes = {}; // 節目シーン集（1�
 if (S.pendingScene === undefined) S.pendingScene = null; // 節目シーンのポップアップ
 if (!S.sceneQueue) S.sceneQueue = []; // 節目シーンの表示待ちキュー
 if (S.player.lastInjurySceneAbs == null) S.player.lastInjurySceneAbs = -99; // 大怪我シーンのクールダウン
+if (S.player.brideWins === undefined) S.player.brideWins = 0; // ブライド参戦の記録
+if (S.player.brideLosses === undefined) S.player.brideLosses = 0;
+if (S.player.lastBrideAbs == null) S.player.lastBrideAbs = -99;
+if (S.player.lastBrideOfferAbs == null) S.player.lastBrideOfferAbs = -99;
+if (S.player.trait === undefined) S.player.trait = null; // デビュー3年目の問いかけで定まる形質
+if (S.player.acePromo === undefined) S.player.acePromo = null; // 団体のエース
+if (!S.player.aceBeaten) S.player.aceBeaten = {}; // 各団体のエース格を破った記録
+if (S.pendingBrideOffer === undefined) S.pendingBrideOffer = false; // ブライド参戦オファー
+if (S.pendingQuiz === undefined) S.pendingQuiz = null; // デビュー3年目の問いかけ
 }
 ui.screen = 'game'; resetUiForGame(); render();
 },
@@ -582,6 +624,13 @@ mexico: function () { ui.statChanges = {}; processResult(PWEngine.takeMexicoRout
 mexicoChoice: function (c) { ui.statChanges = {}; processResult(PWEngine.mexicoChoice(S, c));},
 split: function (leave) { ui.statChanges = {}; processResult(PWEngine.handleSplit(S, leave));},
 refuseNom: function () { ui.statChanges = {}; processResult(PWEngine.refuseNomination(S));},
+brideDecline: function () { ui.statChanges = {}; processResult(PWEngine.declineBride(S));},
+quizChoice: function (i) {
+var before = snapStats();
+var r = PWEngine.answerQuiz(S, i);
+ui.statChanges = diffStats(before);
+processResult(r);
+},
 monthlyChoice: function (i) {
 var before = snapStats();
 var r = PWEngine.resolveMonthlyChoice(S, i);
@@ -628,12 +677,12 @@ var before = snapStats();
 ui.lastDateLabel = PWEngine.dateStr(S.date);
 var r = PWEngine.doAction(S, a);
 ui.statChanges = diffStats(before);
-if (a.type === 'vt' || a.type === 'vtAccept') ui.sceneOverride = artp('vt');
+if (a.type === 'vt' || a.type === 'vtAccept' || a.type === 'bride') ui.sceneOverride = artp('vt');
 if (a.type === 'title' || a.type === 'mandatory') ui.sceneOverride = artp('dome');
 if (r.lines && r.lines.some(function (l) { return l.indexOf('獲得した') >= 0;})) ui.sceneOverride = artp('belt');
 if (r.beats && r.beats.length) {
 ui._matchBeats = r.beats;
-ui._matchTitle = a.type === 'title'? '王座戦': a.type === 'mandatory'? '全面対抗戦・代表戦': (a.type === 'vt' || a.type === 'vtAccept')? '異種格闘技戦': '試合';
+ui._matchTitle = a.type === 'title'? '王座戦': a.type === 'mandatory'? '全面対抗戦・代表戦': a.type === 'bride'? 'ブライド参戦': (a.type === 'vt' || a.type === 'vtAccept')? '異種格闘技戦': '試合';
 }
 processResult(r);
 },

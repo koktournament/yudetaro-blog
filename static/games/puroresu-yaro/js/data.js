@@ -190,6 +190,98 @@ var PW_VT_OPPONENTS = [
   { name: 'ブラジルのバーリトゥードファイター', stats: { hp: 84, sta: 80, dur: 88, pow: 86, spd: 72, stand: 84, throw: 70, ground: 88, cha: 60, brain: 52 } }
 ];
 
+// ---------- NPC選手の能力の時代変化（覚醒・衰え・復活） ----------
+// 日付が from に達すると、その選手の能力値が stats（部分上書き）で切り替わる。
+// 複数の段階がある場合は時系列順に重ねて適用される（engine.js の syncNpcPhases）。
+// tag は画面表示用の一言（覚醒／上昇／衰え／復活）。base（wrestlers.js）は1995年時点の数字。
+var PW_STAT_PHASES = {
+// 田村潔史：UFW時代は中堅（baseを中堅に設計）→ 1996年6月のリングズ移籍で覚醒
+'田村潔史': [
+  { from: { y: 1996, m: 6 }, tag: '覚醒', stats: { hp: 80, sta: 88, dur: 78, pow: 72, spd: 86, stand: 92, throw: 64, ground: 95, cha: 72, brain: 78 } }
+],
+// 桜庭和志：UFW時代は平凡 → 1997年10月のブライド行きで覚醒し、最強格へ
+'桜庭和志': [
+  { from: { y: 1997, m: 10 }, tag: '覚醒', stats: { hp: 80, sta: 85, dur: 76, pow: 70, spd: 83, stand: 84, throw: 70, ground: 93, cha: 84, brain: 88 } }
+],
+// 高田伸彦：UFW時代はエース級（base）→ ブライドの新ルールに適応できず衰える
+'高田伸彦': [
+  { from: { y: 1997, m: 10 }, tag: '衰え', stats: { hp: 80, sta: 78, dur: 76, pow: 78, spd: 70, stand: 82, throw: 60, ground: 76, cha: 84, brain: 64 } }
+],
+// 蝶野昌洋：1996年末〜97年、黒い軍団（nWo）でカリスマ覚醒
+'蝶野昌洋': [
+  { from: { y: 1997, m: 1 }, tag: '覚醒', stats: { cha: 96, brain: 90, stand: 84 } }
+],
+// 小橋建太：1997年以降に段階的に上昇し「絶対王者」の数字へ
+'小橋建太': [
+  { from: { y: 1997, m: 7 }, tag: '上昇', stats: { stand: 92, brain: 86, cha: 86 } },
+  { from: { y: 2000, m: 6 }, tag: '覚醒', stats: { hp: 90, sta: 93, dur: 95, pow: 95, spd: 70, stand: 94, throw: 82, ground: 60, cha: 90, brain: 90 } }
+],
+// 山本義久：1997年のトーナメント制覇で覚醒
+'山本義久': [
+  { from: { y: 1997, m: 12 }, tag: '覚醒', stats: { hp: 78, sta: 86, dur: 78, pow: 72, spd: 82, stand: 88, throw: 62, ground: 88, cha: 70, brain: 74 } }
+],
+// ハヤブーサ：1997〜99年にFWMのエース級へ上昇（2001年の事故で引退するまで）
+'ハヤブーサ': [
+  { from: { y: 1998, m: 1 }, tag: '上昇', stats: { dur: 70, stand: 90, cha: 88, brain: 84 } },
+  { from: { y: 1999, m: 9 }, tag: '覚醒', stats: { hp: 76, dur: 74, pow: 70, stand: 92, throw: 82, cha: 90, brain: 86 } }
+],
+// 前田月明：1997年以降、怪我でゆっくり低下（1999年2月の引退に地続き）
+'前田月明': [
+  { from: { y: 1997, m: 4 }, tag: '衰え', stats: { hp: 82, sta: 78, dur: 80, pow: 84, spd: 72, stand: 90, ground: 86 } },
+  { from: { y: 1998, m: 7 }, tag: '衰え', stats: { hp: 80, sta: 70, dur: 74, pow: 80, spd: 64, stand: 86, ground: 82 } }
+],
+// ヨコズナ：体重で低下（2000年10月の死去に地続き）
+'ヨコズナ': [
+  { from: { y: 1997, m: 1 }, tag: '衰え', stats: { sta: 52, spd: 26, dur: 92, stand: 74 } },
+  { from: { y: 1999, m: 1 }, tag: '衰え', stats: { hp: 84, sta: 44, spd: 22, stand: 70, throw: 66 } }
+],
+// 鈴木実：1998年以降、腰の怪我で低下
+'鈴木実': [
+  { from: { y: 1998, m: 1 }, tag: '衰え', stats: { hp: 74, sta: 76, dur: 74, spd: 74, stand: 80, ground: 90 } }
+],
+// 武藤啓司：90年代後半に膝で低下 → 2002年の善日本移籍で復活（二段の変化）
+'武藤啓司': [
+  { from: { y: 1999, m: 1 }, tag: '衰え', stats: { hp: 76, sta: 76, dur: 72, spd: 70, stand: 80, throw: 78 } },
+  { from: { y: 2002, m: 1 }, tag: '復活', stats: { hp: 80, sta: 82, dur: 78, spd: 76, stand: 88, throw: 84, cha: 92, brain: 90 } }
+]
+};
+
+// ---------- ブライド（総合格闘技の舞台） ----------
+// PRIDEにあたる総合格闘技の舞台。所属団体ではなく「呼ばれる場所」。
+// 入門・移籍先にはならず、所属ファイターはブライド参戦の対戦相手としてのみ現れる。
+var PW_BRIDE = { name: 'ブライド', founded: { y: 1997, m: 10 } };
+
+// ---------- 主人公への問いかけ（デビュー3年目）と形質 ----------
+// いくつかの質問に答えていく形で、回答の組み合わせ（軸の合計）から形質が定まる。
+// axis: jissen=実戦志向 / nekkyo=熱狂志向 / champion=頂点志向
+var PW_QUIZ = [
+  { q: 'リングに上がる理由は、何だと思う？',
+    choices: [
+      { label: '勝つためだ', axis: 'jissen' },
+      { label: '客を熱狂させるためだ', axis: 'nekkyo' } ] },
+  { q: '強い相手との地味な名勝負と、派手な相手との大歓声。どちらを選ぶ？',
+    choices: [
+      { label: '強い相手との名勝負', axis: 'jissen' },
+      { label: '派手な相手との大歓声', axis: 'nekkyo' } ] },
+  { q: 'ベルトについて、どう思う？',
+    choices: [
+      { label: '獲るためにここにいる', axis: 'champion' },
+      { label: '客が喜ぶなら、それでいい', axis: 'nekkyo' } ] },
+  { q: '十年後、自分のことをどう語られたい？',
+    choices: [
+      { label: '最強だった男、と', axis: 'jissen' },
+      { label: '団体の顔だった男、と', axis: 'champion' } ] },
+  { q: '最後に聞く。お前のプロレスは、誰のものだ？',
+    choices: [
+      { label: '自分のものだ。頂点に立つためのものだ', axis: 'champion' },
+      { label: '客のものだ。熱狂してもらうためのものだ', axis: 'nekkyo' } ] }
+];
+var PW_TRAITS = {
+  jissen:   { name: '実戦の求道者', desc: '勝つためにリングに上がる。寝技・立ち技の練習の伸びが良くなり、VTとブライドでの勝利の重みが増す。' },
+  nekkyo:   { name: '客を熱狂させるプロ', desc: '客の歓声こそが答え。カリスマ・プロレス脳の練習の伸びが良くなり、試合の出来とファンの伸びが良くなる。' },
+  champion: { name: '頂点を獲る男', desc: 'ベルトのために生きる。パワー・投げ技の練習の伸びが少し良くなり、王座戦でのファンの伸びが大きくなる。' }
+};
+
 // ゲームの時間軸
 var PW_START = { y: 1995, m: 4 };
 var PW_END = { y: 2015, m: 3 };      // 現役20年で区切り
