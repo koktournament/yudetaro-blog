@@ -283,7 +283,7 @@ if (st._phaseAbs === abs && st.npcPhases) return;
 st._phaseAbs = abs;
 var phases = g.PW_STAT_PHASES || {};
 var map = {};
-wrestlers().forEach(function (w) {
+wrestlers().concat(freelancers()).forEach(function (w) {
 var list = phases[w.name];
 if (!list) return;
 var merged = null, tag = null;
@@ -318,6 +318,26 @@ var f = (g.PW_BRIDE || {}).founded || { y: 1997, m: 10 };
 return absOf(st.date.y, st.date.m) >= absOf(f.y, f.m);
 }
 function bridePool(st) { return rosterOf(st, 'bride'); }
+// ---------- フリー参戦の格闘家プール（wrestlers.js の PW_FREELANCE） ----------
+// どの団体の現役ロスターにも属さず、活動年代の窓（from〜to）の中だけで、
+// 客演の対戦相手として現れる。状態を持たないので旧セーブでも日付から復元できる。
+function freelancers() { return g.PW_FREELANCE || []; }
+function freelanceActive(st, f) {
+var abs = absOf(st.date.y, st.date.m);
+if (f.from && abs < absOf(f.from.y, f.from.m)) return false;
+if (f.to && abs > absOf(f.to.y, f.to.m)) return false;
+return true;
+}
+// 舞台プールへの参加（key: 'bride'／'ufs'／'deep'／'heroz'／'ufo'／'pancrase'）
+function freelancePool(st, key) {
+return freelancers().filter(function (f) { return freelanceActive(st, f) && (f.pools || []).indexOf(key) >= 0; });
+}
+// その団体のリングにフリー参戦してくる選手たち（通常試合の客演枠）
+function guestPool(st, pid) {
+return freelancers().filter(function (f) { return freelanceActive(st, f) && f.guest === pid; });
+}
+// ブライドのリングの相手プール全体（所属ファイター＋フリー参戦の格闘家）
+function mmaPool(st) { return bridePool(st).concat(freelancePool(st, 'bride')); }
 // 王座の所属先：フリーの選手が保持・挑戦できる王座はブライド王座だけなので、
 // 王座まわりの処理（防衛戦・陥落・返上・表彰）では所属の読み替えにこれを使う。
 function titlePidOf(st) { return st.promotionId === 'free'? 'bride': st.promotionId;}
@@ -1336,6 +1356,9 @@ if (R() < genericChance(st, careerM)) {
 var rookieShare = careerM < 12? 0.7: 0.45;
 return genericOpponent(st, R() < rookieShare? 'rookie': 'foreigner');
 }
+// フリー参戦の他流派選手が団体のリングに上がることがある（現役ロスターとは別の客演枠）
+var guests = guestPool(st, pid);
+if (guests.length && R() < 0.16) return weightedWrestler(guests, 'ukei', st);
 // キャリア初期は格下中心
 var pstyle = (promoDef(st, pid) || {}).style || 'oudou';
 var sorted = roster.slice().sort(function (a, b) { return composite(effStats(st, a), pstyle) - composite(effStats(st, b), pstyle);});
@@ -1506,8 +1529,9 @@ st.pendingBrideOffer = false;
 return { lines: ['ブライドからのオファーを断った。今は、自分のリングに集中する。'] };
 }
 // ブライドのリングでの対戦相手の選出（格が足りなければ最強格は来ない）
+// 相手プールは所属ファイター＋フリー参戦の格闘家（mmaPool）
 function pickBrideOpponent(st) {
-var pool = bridePool(st);
+var pool = mmaPool(st);
 if (!pool.length) return null;
 var myC = composite(st.player.stats, 'ukei');
 var sorted = pool.slice().sort(function (a, b) { return composite(effStats(st, a), 'ukei') - composite(effStats(st, b), 'ukei'); });
@@ -1607,18 +1631,20 @@ function pickStageOpponent(st, sid) {
 var def = stageDefs()[sid] || {};
 var poolType = def.opp || 'bride';
 if (poolType === 'pancrase') {
-var pr = rosterOf(st, 'pancrase');
+var pr = rosterOf(st, 'pancrase').concat(freelancePool(st, 'pancrase'));
 if (pr.length) return weightedWrestler(pr, 'ukei', st);
 poolType = 'vt';
 }
-if (poolType === 'vt') { // ディープ：中堅の登竜門。汎用VT相手を少し抑えて出す
+if (poolType === 'vt') { // ディープ：中堅の登竜門。フリーの実名選手が相手になることもある
+var deepFl = freelancePool(st, 'deep');
+if (deepFl.length && R() < 0.55) return weightedWrestler(deepFl, 'ukei', st);
 var vopp = pick(g.PW_VT_OPPONENTS);
 var scaled = { name: vopp.name, stats: {} };
 var yrBoost = clamp((st.date.y - 2001) * 1.2, 0, 10);
 for (var k in vopp.stats) scaled.stats[k] = clamp(Math.round(vopp.stats[k] * 0.92 + yrBoost), 5, 99);
 return scaled;
 }
-var pool = bridePool(st);
+var pool = mmaPool(st);
 if (!pool.length) return null;
 if (poolType === 'brideTop') { // UFS・大晦日：最強格が相手になる
 var sorted = pool.slice().sort(function (a, b) { return composite(effStats(st, b), 'ukei') - composite(effStats(st, a), 'ukei'); });
@@ -2636,6 +2662,8 @@ hpNow: hpNow, hpMax: hpMax, transferFanAfter: transferFanAfter, transferLossRate
 doRetirementMatch: doRetirementMatch, pickAfterlife: pickAfterlife,
 effStats: effStats, phaseTagOf: phaseTagOf, brideFounded: brideFounded,
 answerQuiz: answerQuiz, declineBride: declineBride, declineStageOffer: declineStageOffer,
+freelancePool: freelancePool, guestPool: guestPool, mmaPool: mmaPool,
+pickBrideOpponent: pickBrideOpponent, pickStageOpponent: pickStageOpponent, pickOpponent: pickOpponent,
 rosterOf: rosterOf, effPromo: effPromo, isRetired: isRetired, orgPolicy: orgPolicy,
 promoState: promoState, joinablePromos: joinablePromos, transferablePromos: transferablePromos,
 promoDef: promoDef, canFoundPromo: canFoundPromo, foundReqText: foundReqText, ownPid: OWN_PID,

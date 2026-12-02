@@ -235,6 +235,23 @@ var PW_STAT_PHASES = {
   { from: { y: 1995, m: 1 }, tag: '上昇', stats: { hp: 82, sta: 84, dur: 80, pow: 78, spd: 82, stand: 85, throw: 82, ground: 72, cha: 88, brain: 86 } },
   { from: { y: 1999, m: 1 }, tag: '衰え', stats: { hp: 76, sta: 76, dur: 72, spd: 70, stand: 80, throw: 78 } },
   { from: { y: 2002, m: 1 }, tag: '復活', stats: { hp: 80, sta: 82, dur: 78, spd: 76, stand: 88, throw: 84, cha: 92, brain: 90 } }
+],
+// --- フリー参戦プール（wrestlers.js の PW_FREELANCE）の時代変化 ---
+// 高坂剛：リングスの中堅から、90年代後半に世界の強豪へ
+'高坂剛': [
+  { from: { y: 1999, m: 1 }, tag: '上昇', stats: { hp: 82, sta: 84, dur: 82, pow: 80, spd: 66, stand: 78, throw: 86, ground: 84, cha: 66, brain: 76 } }
+],
+// セーム・シュルツ：1999年のキング・オブ・バンクラス獲得で最強格寄りへ
+'セーム・シュルツ': [
+  { from: { y: 1999, m: 5 }, tag: '上昇', stats: { stand: 94, throw: 76, ground: 70, brain: 68 } }
+],
+// ダン・スバーン：1995年のUFC制覇で最強格寄りへ
+'ダン・スバーン': [
+  { from: { y: 1995, m: 12 }, tag: '上昇', stats: { stand: 74, throw: 95, ground: 84, cha: 82 } }
+],
+// ダン・ヘンダースン：2000年代半ば、ブライド2階級制覇の頃に最強格へ
+'ダン・ヘンダースン': [
+  { from: { y: 2005, m: 1 }, tag: '覚醒', stats: { stand: 84, ground: 80, pow: 90, cha: 74, brain: 80 } }
 ]
 };
 
