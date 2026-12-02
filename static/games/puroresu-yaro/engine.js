@@ -509,7 +509,7 @@ var PROMO_IDS = Object.keys(PROMOS);
 // ---------- 試合 ----------
 var STYLE_WEIGHTS = {
 oudou: { pow:.18, throw:.18, stand:.14, ground:.10, spd:.10, sta:.16, dur:.14},
-ukei: { ground:.30, stand:.24, sta:.18, spd:.08, pow:.10, dur:.10},
+ukei: { ground:.26, stand:.22, throw:.10, sta:.16, spd:.06, pow:.10, dur:.10},
 death: { dur:.24, pow:.20, stand:.14, spd:.14, throw:.10, sta:.12, ground:.06},
 indie: { spd:.22, throw:.18, stand:.14, ground:.12, sta:.14, pow:.10, dur:.10},
 lucha: { spd:.28, throw:.20, stand:.10, ground:.14, sta:.16, pow:.06, dur:.06},
