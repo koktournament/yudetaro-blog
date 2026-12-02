@@ -115,6 +115,7 @@ var champ = tPid? S.champions[tPid]: null;
 return '<div class="kv">' +
 '<div><span>戦績</span><span>' + p.matches + '戦 ' + p.wins + '勝 ' + p.losses + '敗 ' + p.draws + '分</span></div>' +
 '<div><span>王座獲得</span><span>' + p.titlesWon + '回（防衛 ' + p.titleDefenses + '回）</span></div>' +
+((function () { var tw = p.tourneyWins || {}; var names = Object.keys(tw); if (!names.length) return ''; var total = names.reduce(function (a, k) { return a + tw[k]; }, 0); return '<div><span>トーナメント優勝</span><span>' + total + '回（' + names.map(function (k) { return esc(k) + ' ' + tw[k] + '回'; }).join('、') + '）</span></div>'; })()) +
 '<div><span>VT戦績</span><span>' + p.vtWins + '勝 ' + p.vtLosses + '敗</span></div>' +
 ((p.brideWins || p.brideLosses)? '<div><span>ブライド戦績</span><span>' + (p.brideWins || 0) + '勝 ' + (p.brideLosses || 0) + '敗</span></div>': '') +
 ((p.stageWins || p.stageLosses)? '<div><span>各地の舞台</span><span>' + (p.stageWins || 0) + '勝 ' + (p.stageLosses || 0) + '敗</span></div>': '') +

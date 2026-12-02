@@ -281,6 +281,7 @@ titlesWon: 0, titleDefenses: 0, isChampion: false,
 vtWins: 0, vtLosses: 0, injuryCount: 0, injury: 0, // injury: 残り旬
 brideWins: 0, brideLosses: 0, lastBrideAbs: -99, lastBrideOfferAbs: -99, // ブライド参戦の記録と間隔
 stageWins: 0, stageLosses: 0, lastStageOfferAbs: -99, lastStageAbs: -99, lastOomisokaY: 0, // 各地の舞台への参戦の記録と間隔／大晦日に出場した年
+tourneyWins: {}, // トーナメント優勝の記録（大会名→回数）。王座とは別のキャリアの節目
 trait: null, // デビュー3年目の問いかけで定まる形質（jissen/nekkyo/champion）
 acePromo: null, aceBeaten: {}, // 団体のエース（到達した団体ID／各団体のエース格を破った記録）
 nextDefenseAbs: null, lastChallenger: null, reignDefenses: 0, // 強制防衛戦の予定月（abs）／前回の挑戦者／現在の王座での防衛数
@@ -306,7 +307,9 @@ pendingBrideOffer: false, // ブライド参戦オファー（断れる通常オ
 pendingStageOffer: null, // 各地の舞台への参戦オファー（フリーの命綱／大晦日含む）。{stageId, name, fanMult}
 pendingQuiz: null, // デビュー3年目の問いかけ（{step, scores, firstAxis}）
 recentBeats: [], // 実況の多様化用：直近の試合で使った実況文（重複回避）
-gracieShock: false, dissolved: {}, history: [], retireMatchDone: false
+gracieShock: false, dissolved: {}, history: [], retireMatchDone: false,
+flags: {}, // イベントの選択で立つ物語フラグ（仇討ちの誓い・田村への後押しなど）
+tourney: null, tourneyDone: {} // 進行中のトーナメント（{tid, org, stage}）／その年の出場済み管理（団体ID→年）
 };
 wrestlers().forEach(function (w) { if (w.champion) st.champions[w.promotion] = w.name;});
 st.scout = rollScout(st);
@@ -399,7 +402,15 @@ monthRollover(st, out);
 // 怪我の回復
 if (st.player.injury > 0) st.player.injury--;
 }
+// 第2弾で増えた状態（フラグ・トーナメント・優勝記録）を、旧セーブでも欠けていれば補う
+function ensureNewState(st) {
+if (!st.flags) st.flags = {};
+if (st.tourney === undefined) st.tourney = null;
+if (!st.tourneyDone) st.tourneyDone = {};
+if (!st.player.tourneyWins) st.player.tourneyWins = {};
+}
 function monthRollover(st, out) {
+ensureNewState(st);
 var abs = absOf(st.date.y, st.date.m);
 syncNpcMoves(st);
 syncNpcRetire(st);
@@ -431,6 +442,7 @@ checkDefense(st, out);
 checkYoungster(st, out);
 checkAward(st, out);
 rollInterprom(st, out);
+checkTournament(st, out); // 年1回のトーナメント（王座とは別の頂点）
 // ファンの自然減（試合から遠ざかると忘れられる）
 if (st.phase === 'active' && abs - st.player.lastMatchAbs >= 2 && st.player.fans > 0) {
 st.player.fans = Math.floor(st.player.fans * 0.97);
@@ -608,6 +620,7 @@ var quality = (me.brain + op.brain) / 2 * 0.45 + techAvg * 0.25 + me.cha * 0.15 
 if (promo.style === 'death') quality += (me.dur + op.dur) / 2 * 0.18;
 if (kind === 'title') quality += 8;
 if (kind === 'feud') quality += 8;
+if (kind === 'tournament') quality += 6; // トーナメントの勝ち抜き戦も注目度が高い
 if (kind === 'interprom') quality += 6;
 if (kind === 'bride') quality += 6; // 大舞台の注目度
 if (kind === 'stage') quality += (opts.qualityPlus || 5); // 参戦先の舞台の注目度
@@ -618,7 +631,7 @@ quality = clamp(Math.round(quality), 3, 99);
 var winComp = win? 1: (draw? 0: -1);
 var qualComp = (quality - 45) / 50;
 var base = 34 * (0.6 + promo.tier * 0.25) * (1 + Math.sqrt(Math.max(0, st.player.fans)) / 40);
-var mult = kind === 'title'? 3: kind === 'feud'? 1.8: kind === 'interprom'? (opts.fanMult || 2.2): kind === 'vt'? (win? 4: 1): kind === 'bride'? (win? 6: 1.5): kind === 'stage'? (win? (opts.fanMult || 3): (opts.fanMult || 3) * 0.3): kind === 'debut'? 1.5: 1;
+var mult = kind === 'title'? 3: kind === 'feud'? 1.8: kind === 'tournament'? 1.8: kind === 'interprom'? (opts.fanMult || 2.2): kind === 'vt'? (win? 4: 1): kind === 'bride'? (win? 6: 1.5): kind === 'stage'? (win? (opts.fanMult || 3): (opts.fanMult || 3) * 0.3): kind === 'debut'? 1.5: 1;
 var delta = base * (axisWin * winComp + (1 - axisWin) * qualComp * 1.8) * (0.7 + me.cha / 120) * mult;
 if ((kind === 'vt' || kind === 'bride' || kind === 'stage') &&!win &&!draw) {
 var statusF = (st.player.titlesWon > 0 || st.player.fans > 6000)? 2.2: (absOf(st.date.y, st.date.m) - st.debutAbs < 24? 0.35: 1);
@@ -1253,6 +1266,56 @@ queueMandatory(st, out, { kind: 'interprom', id: 'taikouGen', oppPromo: rival, f
 { kind: 'mandatory', mandatoryId: 'taikouGen', title: '全面対抗戦――代表に選ばれた', text: txt });
 }
 
+// ---------- トーナメント（王座とは別の頂点） ----------
+// リングズのコンテンダーズをモデルに、各U団体の年1回の勝ち抜き戦。
+// 他の試合は結果だけが語られ、プレイヤーは準決勝と決勝の2試合を戦う（必須試合キューに乗る）。
+// 優勝は player.tourneyWins に記録され、キャリアの節目としてサマリーに残る。
+var PW_TOURNAMENTS = {
+rings: { name: 'コンテンダーズ', month: 1, gate: 500 },
+ufw: { name: '最強決定トーナメント', month: 8, gate: 500 },
+pancrase: { name: '挑戦者決定トーナメント', month: 11, gate: 500 }
+};
+function tourneyOpp(st, stage) {
+var roster = rosterOf(st, st.promotionId);
+if (!roster.length) return null;
+var style = PROMOS[st.promotionId].style;
+var sorted = roster.slice().sort(function (a, b) { return composite(effStats(st, a), style) - composite(effStats(st, b), style);});
+if (stage >= 2) return sorted[sorted.length - 1]; // 決勝の相手は団体の最強格
+var myC = composite(st.player.stats, style);
+var mid = sorted.filter(function (w) { return composite(effStats(st, w), style) <= myC + 10;});
+return weightedWrestler(mid.length? mid: sorted, style, st);
+}
+function queueTourneyMatch(st, out, stage) {
+var def = PW_TOURNAMENTS[st.tourney.org];
+var opp = tourneyOpp(st, stage);
+if (!opp) { st.tourney = null; return;}
+st.pendingMandatory = { kind: 'tournament', id: st.tourney.tid, tourneyStage: stage, oppName: opp.name, title: def.name + (stage >= 2? '・決勝': '・準決勝') };
+if (stage >= 2) {
+out.notices.push({ kind: 'mandatory', mandatoryId: st.tourney.tid, title: def.name + '――決勝',
+text: '決勝の相手は ' + opp.name + '。トーナメントの頂点まで、あと一勝だ。' });
+} else {
+out.notices.push({ kind: 'mandatory', mandatoryId: st.tourney.tid, title: def.name + '――出場が決まった',
+text: PROMOS[st.promotionId].name + 'の年一回のトーナメント「' + def.name + '」への出場が決まった。王座とは別の、もう一つの頂点だ。他の試合は既に消化され、準決勝の相手は ' + opp.name + '。勝ち抜けば、決勝が待っている。' });
+pushHistory(st, def.name + 'への出場が決まった。');
+}
+}
+function checkTournament(st, out) {
+ensureNewState(st);
+if (st.tourney && st.tourney.org!== st.promotionId) st.tourney = null; // 移籍・分裂で所属が変われば大会は流れる
+if (st.phase!== 'active' ||!st.promotionId || st.mustTransfer) return;
+if (st.pendingMandatory || st.player.injury > 0) return; // 試合の予定や怪我がある間は組まない（翌月に回る）
+if (st.tourney) { queueTourneyMatch(st, out, st.tourney.stage); return;}
+var def = PW_TOURNAMENTS[st.promotionId];
+if (!def) return;
+if (st.date.m!== def.month) return;
+if (st.tourneyDone[st.promotionId] === st.date.y) return;
+if (st.player.fans < def.gate) return;
+if (rosterOf(st, st.promotionId).length < 3) return;
+st.tourneyDone[st.promotionId] = st.date.y;
+st.tourney = { tid: 'tourney_' + st.promotionId, org: st.promotionId, stage: 1 };
+queueTourneyMatch(st, out, 1);
+}
+
 // ---------- ブライド参戦（オファー制） ----------
 // ブライドは所属団体ではなく「呼ばれる場所」。参戦はオファーの形で届き、断ることもできる
 // （対抗戦の代表選出のような必須試合とは別扱い。ただし真日本のVT指名経由は指名制のまま）。
@@ -1261,7 +1324,9 @@ queueMandatory(st, out, { kind: 'interprom', id: 'taikouGen', oppPromo: rival, f
 function brideGateOk(st) {
 var skill = (st.player.stats.ground + st.player.stats.stand) / 2;
 var gate = orgPolicy(st) === 'shomei'? 50: st.player.trait === 'jissen'? 54: 58;
-return st.player.fans >= 800 && (skill >= gate || st.player.titlesWon > 0);
+var fansGate = 800;
+if (st.flags && st.flags.vowGracie) { gate -= 6; fansGate = 500;} // 高田の仇を討つ誓い（1997年の敗北の場面）で、門が少し下がる
+return st.player.fans >= fansGate && (skill >= gate || st.player.titlesWon > 0);
 }
 function rollBrideOffer(st, out) {
 if (!brideFounded(st)) return;
@@ -1744,26 +1809,33 @@ function spotEventsData() { return g.PW_SPOT_EVENTS || [];}
 // sogo（リングズ／バンクラス）：寝技・立ち技の練習効率+20%。shomei（藤腹組）：VT出場間隔が短くなる。
 function orgPolicy(st) { return (st.policies && st.promotionId)? (st.policies[st.promotionId] || null): null;}
 function spotReqOk(st, e) {
-if (!st.promotionId || e.org!== st.promotionId) return false;
+if (!st.promotionId) return false;
+if (e.org && e.org!== 'any' && e.org!== st.promotionId) return false; // org:'any' は所属を問わない（選手個人のイベント・新弟子エピソード等）
 if (st.firedSpot && st.firedSpot[e.id]) return false;
 var r = e.req || {};
+if (r.excludeOrgs && r.excludeOrgs.indexOf(st.promotionId) >= 0) return false; // 特定の所属だけを外す
+if (r.flag && !(st.flags && st.flags[r.flag])) return false; // 以前の選択で立ったフラグが要る
+if (r.hadOrg && !(st.player.promMonths[r.hadOrg] > 0)) return false; // 過去にその団体にいた者だけ
+if (r.notHadOrg && (st.player.promMonths[r.notHadOrg] > 0)) return false;
 var ph = r.phase || 'active';
 if (ph!== 'any' && st.phase!== ph) return false;
 if (r.minMonths && (st.player.promMonths[st.promotionId] || 0) < r.minMonths) return false;
 if (r.minFans && st.player.fans < r.minFans) return false;
-if (r.at) { var a = absOf(st.date.y, st.date.m), ta = absOf(r.at.y, r.at.m); if (a < ta || a > ta + 11) return false;} // 年表イベントの発火窓は12ヶ月（当月＋11ヶ月）。pending競合での取り逃しを防ぐ
+if (r.at) { var a = absOf(st.date.y, st.date.m), ta = absOf(r.at.y, r.at.m); var win = r.windowMonths != null? r.windowMonths: 11; if (a < ta || a > ta + win) return false;} // 年表イベントの発火窓（既定は当月＋11ヶ月）。時機が命のイベントは windowMonths で締める
 if (e.star && isRetired(st, e.star)) return false; // 主役の選手が引退・死去した後は発生しない
 return true;
 }
 function rollSpotEvent(st, out) {
-if (!st.promotionId || st.pendingSpot || st.pendingMonthly) return;
+if (!st.promotionId || st.pendingSpot) return;
 if (st.phase!== 'rookie' && st.phase!== 'active') return;
 if (!st.firedSpot) st.firedSpot = {};
 var pool = spotEventsData().filter(function (e) { return spotReqOk(st, e);});
 if (!pool.length) return;
 var timed = pool.filter(function (e) { return e.req && e.req.at;});
+timed.sort(function (a, b) { return absOf(a.req.at.y, a.req.at.m) - absOf(b.req.at.y, b.req.at.m);}); // 年表は古い順に捌く
 var ev = null;
-if (timed.length) ev = timed[0]; // 年表イベントは時期が来たら確実に発生
+if (timed.length) ev = timed[0]; // 年表イベントは時期が来たら確実に発生（月末イベントの選択待ちがあっても遅らせない）
+else if (st.pendingMonthly) return; // ランダムなスポットは、月末イベントの選択待ちがある月には重ねない
 else if (R() < 0.45) ev = pick(pool);
 if (!ev) return;
 st.firedSpot[ev.id] = true;
@@ -1794,6 +1866,19 @@ var res = applyMonthlyFx(st, c.fx);
 var lines = [fillSenpai(st, c.text)];
 if (res.fatigueHit) lines.push('だが、体は悲鳴を上げていた。翌月は疲労が抜けず、練習ができない。');
 if (res.notes.length) lines.push('（' + res.notes.join('、') + '）');
+// 物語フラグ（仇討ちの誓い・選手への後押しなど。後続イベントや門番に効く）
+if (c.setFlag) { if (!st.flags) st.flags = {}; st.flags[c.setFlag] = true; }
+// 選手の誘いに付いていく移籍（船木のバンクラス旗揚げなど。NPCの史実は変えず、プレイヤーだけが動く）
+if (c.followTo && PROMOS[c.followTo] && c.followTo!== st.promotionId && promoState(st, c.followTo)!== 'unfounded') {
+var fromName = PROMOS[st.promotionId]? PROMOS[st.promotionId].name: '';
+if (st.player.isChampion) vacateTitle(st);
+st.promotionId = c.followTo;
+st.mustTransfer = false;
+st.tourney = null;
+st.player.lastTransferAbs = absOf(st.date.y, st.date.m);
+lines.push(fromName + 'を離れ、' + PROMOS[c.followTo].name + 'へ移籍した。');
+pushHistory(st, PROMOS[c.followTo].name + 'へ移籍。');
+}
 pushHistory(st, '【' + ev.title + '】' + c.label + 'を選んだ。');
 return { lines: lines};
 }
@@ -1989,6 +2074,7 @@ function transferFanAfter(st) { return Math.floor(st.player.fans * (1 - transfer
 // ---------- メインの行動処理 ----------
 function doAction(st, action) {
 var out = { lines: [], notices: []};
+ensureNewState(st);
 syncNpcMoves(st);
 syncNpcRetire(st);
 ensureHp(st);
@@ -2180,6 +2266,34 @@ pushHistory(st, PROMOS[dPid].title + '防衛戦。対 ' + dopp.name + '、' + (r
 onDefenseResult(st, out, rd3, dopp, { countDraw: true });
 consume(); break;
 }
+if (pm.kind === 'tournament') {
+// トーナメントの勝ち抜き戦（準決勝→決勝）。優勝はキャリアの記録に残る
+var tDef = PW_TOURNAMENTS[st.promotionId];
+var troster = rosterOf(st, st.promotionId);
+var topp = troster.filter(function (w) { return w.name === pm.oppName;})[0] || (troster.length? weightedWrestler(troster, PROMOS[st.promotionId].style, st): null);
+if (!topp ||!tDef) { st.tourney = null; out.lines = ['トーナメントは流れた。']; consume(); break;}
+var rt = resolveMatch(st, topp, 'tournament');
+out.lines = rt.lines; out.beats = rt.beats; out.skeleton = rt.skeleton;
+var tStage = pm.tourneyStage || 1;
+out.lines.splice(1, 0, '（' + tDef.name + (tStage >= 2? '・決勝': '・準決勝') + '――対 ' + topp.name + '）');
+if (rt.win && tStage < 2) {
+if (st.tourney) st.tourney.stage = 2;
+out.lines.push('決勝進出を決めた。トーナメントの頂点まで、あと一勝だ。');
+pushHistory(st, tDef.name + 'の準決勝で ' + topp.name + ' を破り、決勝へ進んだ。');
+} else if (rt.win) {
+st.tourney = null;
+if (!st.player.tourneyWins) st.player.tourneyWins = {};
+st.player.tourneyWins[tDef.name] = (st.player.tourneyWins[tDef.name] || 0) + 1;
+st.player.fans += 200; st.player.peakFans = Math.max(st.player.peakFans, st.player.fans);
+out.lines.push('🏆 ' + tDef.name + '優勝！！　王座とは別の頂点に、名前が刻まれた。（ファン +200）');
+pushHistory(st, tDef.name + 'で優勝。王座とは別の頂点を獲った。');
+} else {
+st.tourney = null;
+out.lines.push(tStage >= 2? '決勝で敗れた。優勝まで、あと一歩が届かなかった。': '準決勝で敗れた。トーナメントはここで終わった。');
+pushHistory(st, tDef.name + 'は' + (tStage >= 2? '決勝': '準決勝') + 'で ' + topp.name + ' に敗れた。');
+}
+consume(); break;
+}
 var mopp = pickInterpromOpponent(st, pm.oppPromo) || genericOpponent(st, 'foreigner');
 var rm = resolveMatch(st, mopp, pm.kind || 'interprom', { fanMult: pm.fanMult });
 out.lines = rm.lines; out.beats = rm.beats; out.skeleton = rm.skeleton;
@@ -2234,6 +2348,7 @@ st.player.acePromo = null;
 out.lines.push('団体の顔――エースの座は、置いていくことになった。');
 }
 st.promotionId = action.to;
+st.tourney = null; // 移籍すれば進行中のトーナメントは流れる
 st.player.lastTransferAbs = abs;
 if (!waived) { // 自発的移籍はファンの恨みを買う（必須移籍は減らない）
 var fansBefore = st.player.fans;
