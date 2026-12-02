@@ -9,105 +9,80 @@ var PW_STAT_NAMES = {
 
 // axisWin: ファン増減における「勝敗」の比重（残りは試合内容の比重）
 //   VT=1.0 / U系=0.8 / 王道=0.35 / デスマッチ・インディー=ほぼ0（world-draft の勾配）
+// playable: 主人公が所属できる団体（U系のみ）。真日本・善日本は対抗戦の相手としてだけ存在する。
+// founded: 旗揚げ年月。これより前は団体として存在しない（移籍・入門の対象にならない）。
 var PW_PROMOTIONS = {
-  shinnihon: {
-    name: '真日本プロレス', short: '真日本', style: 'oudou', tier: 3, region: 'domestic',
-    axisWin: 0.35, title: '真日本ヘビー級王座', color: '#c0392b',
-    test: { stats: ['pow', 'dur', 'sta'], threshold: 148, heightMin: 168 },
-    titleGate: 2000, transferGate: 1500,
-    desc: '王道メジャー。ドームに6万人を集める日本最大の団体。負けても内容で客が増える場所。'
-  },
-  zennihon: {
-    name: '善日本プロレス', short: '善日本', style: 'oudou', tier: 3, region: 'domestic',
-    axisWin: 0.35, title: '三冠ヘビー級王座', color: '#2471a3',
-    test: { stats: ['pow', 'dur', 'sta'], threshold: 148, heightMin: 168 },
-    titleGate: 2000, transferGate: 1500,
-    desc: '王道メジャー。四天王の激闘で武道館を沸かせる、もう一つの頂点。'
+  uwf: {
+    name: '新生UWF', short: 'UWF', style: 'ukei', tier: 2, region: 'domestic', playable: true,
+    axisWin: 0.8, title: 'UWFヘビー級王座', color: '#5d6d7e',
+    test: { stats: ['ground', 'stand', 'sta'], threshold: 132, heightMin: 0 },
+    titleGate: 1400, transferGate: 700,
+    desc: '「プロレスこそ最強」を掲げた、Uの源流。1990年、その熱気は最高潮にある。だが、終わりの足音も近づいている。'
   },
   ufw: {
-    name: 'UFWインターナショナル', short: 'UFW', style: 'ukei', tier: 2, region: 'domestic',
+    name: 'UFWインターナショナル', short: 'UFW', style: 'ukei', tier: 2, region: 'domestic', playable: true,
+    founded: { y: 1991, m: 5 },
     axisWin: 0.8, title: 'UFWヘビー級王座', color: '#7d3c98',
     test: { stats: ['ground', 'stand', 'sta'], threshold: 132, heightMin: 0 },
     titleGate: 1400, transferGate: 700,
     desc: 'U系の本流。「プロレスこそ最強」を掲げる。勝敗の比重が異常に高い団体。'
   },
   rings: {
-    name: 'リングズ', short: 'リングズ', style: 'ukei', tier: 2, region: 'domestic',
+    name: 'リングズ', short: 'リングズ', style: 'ukei', tier: 2, region: 'domestic', playable: true,
+    founded: { y: 1991, m: 5 },
     axisWin: 0.8, title: '無差別級王座', color: '#616a6b',
     test: { stats: ['ground', 'stand', 'sta'], threshold: 132, heightMin: 0 },
     titleGate: 1400, transferGate: 700,
     desc: '前田月明が「世界最強はリングズが決める」と掲げる、世界ネットワークの団体。'
   },
   pancrase: {
-    name: 'バンクラス', short: 'バンクラス', style: 'ukei', tier: 2, region: 'domestic',
+    name: 'バンクラス', short: 'バンクラス', style: 'ukei', tier: 2, region: 'domestic', playable: true,
+    founded: { y: 1993, m: 9 },
     axisWin: 0.8, title: 'キング・オブ・バンクラス', color: '#b7950b',
     test: { stats: ['ground', 'stand', 'sta'], threshold: 132, heightMin: 0 },
     titleGate: 1400, transferGate: 700,
     desc: '完全実力主義の道場型団体。創業者でも実力で倒せば王座が届く。'
   },
   fujihara: {
-    name: '藤腹組', short: '藤腹組', style: 'ukei', tier: 1, region: 'domestic',
+    name: '藤腹組', short: '藤腹組', style: 'ukei', tier: 1, region: 'domestic', playable: true,
+    founded: { y: 1991, m: 2 },
     axisWin: 0.8, title: '藤腹杯王座', color: '#6e5100',
     test: { stats: ['ground', 'stand', 'sta'], threshold: 118, heightMin: 0 },
     titleGate: 700, transferGate: 0,
     desc: 'U系最小・最古参。「関節技の鬼」藤腹喜明を組長に戴く少数精鋭。'
   },
-  fwm: {
-    name: 'FWM', short: 'FWM', style: 'death', tier: 2, region: 'domestic',
-    axisWin: 0.05, title: 'FWM統一王座', color: '#922b21',
-    test: { stats: ['hp', 'dur'], threshold: 88, heightMin: 0 },
-    titleGate: 1400, transferGate: 700,
-    desc: '有刺鉄線と電流爆破のデスマッチ団体。勝ち負けは誰も覚えていない。'
+  shinnihon: {
+    name: '真日本プロレス', short: '真日本', style: 'oudou', tier: 3, region: 'domestic', playable: false,
+    axisWin: 0.35, title: '真日本ヘビー級王座', color: '#c0392b',
+    test: { stats: ['pow', 'dur', 'sta'], threshold: 148, heightMin: 168 },
+    titleGate: 2000, transferGate: 1500,
+    desc: '王道メジャー。ドームに6万人を集める日本最大の団体。Uの側からは、対抗戦で戦う「外の世界」の頂点。'
   },
-  wra: {
-    name: 'WRA', short: 'WRA', style: 'indie', tier: 1, region: 'domestic',
-    axisWin: 0.1, title: 'WRAヘビー級王座', color: '#1e8449',
-    test: null,
-    titleGate: 700, transferGate: 0,
-    desc: '天竜源一郎の一枚看板で他団体のリングに乗り込む、外征型インディー。テストなし。'
-  },
-  michinoku: {
-    name: 'みちのぐプロレス', short: 'みちのぐ', style: 'indie', tier: 1, region: 'domestic',
-    axisWin: 0.1, title: '東北王座', color: '#148f77',
-    test: null,
-    titleGate: 700, transferGate: 0,
-    desc: '東北の町々にプロレスを持ち込んだ地域密着インディー。ルチャの華やかさ。テストなし。'
-  },
-  wfw: {
-    name: 'WFW', short: 'WFW', style: 'america', tier: 3, region: 'overseas',
-    axisWin: 0.3, title: 'WFW世界王座', color: '#b03a2e',
-    test: null,
-    titleGate: 2500, transferGate: 2500,
-    desc: 'アメリカ最大の団体。行けたら一人前。だが序列は体格とキャラクターで決まる。'
-  },
-  clml: {
-    name: 'CLML', short: 'CLML', style: 'lucha', tier: 2, region: 'overseas',
-    axisWin: 0.2, title: 'CLML世界王座', color: '#ca6f1e',
-    test: null,
-    titleGate: 1400, transferGate: 1200,
-    desc: 'メキシコの老舗。ルチャ・リブレの本家。技術と流儀を盗みに行く修行の地。'
+  zennihon: {
+    name: '善日本プロレス', short: '善日本', style: 'oudou', tier: 3, region: 'domestic', playable: false,
+    axisWin: 0.35, title: '三冠ヘビー級王座', color: '#2471a3',
+    test: { stats: ['pow', 'dur', 'sta'], threshold: 148, heightMin: 168 },
+    titleGate: 2000, transferGate: 1500,
+    desc: '王道メジャー。四天王の激闘で武道館を沸かせる、もう一つの頂点。Uの側からは、対抗戦で戦う「外の世界」。'
   }
 };
-var PW_PROMOTION_ORDER = ['shinnihon', 'zennihon', 'ufw', 'rings', 'pancrase', 'fujihara', 'fwm', 'wra', 'michinoku', 'wfw', 'clml'];
+var PW_PROMOTION_ORDER = ['uwf', 'ufw', 'rings', 'fujihara', 'pancrase', 'shinnihon', 'zennihon'];
 
 // 対抗戦のライバル関係（団体ID→対戦相手の団体ID）。イベントとしての対抗戦でのみ使う。
-// 真日本↔UFWは1995年の全面対抗戦の構図。善日本↔WRAは外征型インディーが王道に乗り込む構図。
-// FWM↔みちのぐは大仁田とサスケの抗争の構図。藤腹組はU系の系譜の古巣・UFWを相手に取る。
-// 海外2団体（wfw/clml）は対抗戦の対象外。
+// UFW↔真日本は1995年の全面対抗戦の構図。リングズ↔バンクラスはU系同士の実力主義の競い合い。
+// 藤腹組はU系の系譜の古巣・UFWインターナショナルを相手に取る。
 var PW_RIVALS = {
-  shinnihon: 'ufw', ufw: 'shinnihon',
-  zennihon: 'wra', wra: 'zennihon',
+  ufw: 'shinnihon', shinnihon: 'ufw',
   rings: 'pancrase', pancrase: 'rings',
-  fujihara: 'ufw',
-  fwm: 'michinoku', michinoku: 'fwm'
+  fujihara: 'ufw', uwf: 'shinnihon'
 };
 
 // 団体の長（節目シーンで方針や言葉を語る人物）。グレイシーショック後の対応シーンの長役と同一人物。
 // 実名の長が引退・死去した後は、engine.js の leaderName が所属ロスターのエース格に差し替える。
 var PW_LEADERS = {
-  shinnihon: '象徴', zennihon: 'ジャイアンツ馬場', ufw: '高田伸彦', rings: '前田月明',
-  pancrase: '船木政勝', fujihara: '組長', fwm: '大仁田篤', wra: '天竜源一郎',
-  michinoku: 'ザ・グレート・サースケ', wfw: 'オーナー', clml: '会長'
+  uwf: '前田月明', ufw: '高田伸彦', rings: '前田月明',
+  pancrase: '船木政勝', fujihara: '組長',
+  shinnihon: '象徴', zennihon: 'ジャイアンツ馬場'
 };
 
 // 学生時代（選択で初期ステが決まる）
@@ -118,7 +93,7 @@ var PW_BACKGROUNDS = {
     achCap: 4,
     achLabels: ['パシリだった', '喧嘩はそこそこ名が知れた', '地元では名の知れた喧嘩屋', '地域の強豪を倒した男', '地元最強の喧嘩屋'],
     achStats: { pow: 3, dur: 3, cha: 2 },
-    scoutFit: ['fwm', 'shinnihon', 'wra'],
+    scoutFit: ['uwf'],
     desc: '喧嘩と度胸で生きてきた。パワーと耐久は本物だが、技術はこれから。'
   },
   wrestling: {
@@ -127,8 +102,8 @@ var PW_BACKGROUNDS = {
     achCap: 4,
     achLabels: ['弱小高校の補欠', '県大会出場', '県大会優勝', '全国大会出場', '全国大会優勝'],
     achStats: { throw: 4, ground: 4 },
-    scoutFit: ['shinnihon', 'rings', 'ufw'],
-    desc: '投げと寝技の基礎は叩き込まれている。真日本のVT指名で名前が挙がるタイプでもある。'
+    scoutFit: ['uwf'],
+    desc: '投げと寝技の基礎は叩き込まれている。Uの道場が目をつけるタイプでもある。'
   },
   karate: {
     name: '空手をやってた', icon: '🥋',
@@ -136,7 +111,7 @@ var PW_BACKGROUNDS = {
     achCap: 4,
     achLabels: ['町の道場通い', '県大会出場', '県大会優勝', '全国大会出場', '全国大会優勝'],
     achStats: { stand: 4, spd: 3 },
-    scoutFit: ['pancrase', 'ufw', 'rings'],
+    scoutFit: ['uwf'],
     desc: '打撃の間合いとスピードが武器。寝技は白紙からのスタート。'
   },
   kitaku: {
@@ -145,7 +120,7 @@ var PW_BACKGROUNDS = {
     achCap: 1,
     achLabels: ['実績なし（プロレス観戦だけは人一倍）', '後楽園ホールの常連だった'],
     achStats: { brain: 4 },
-    scoutFit: ['michinoku', 'wra'],
+    scoutFit: ['uwf'],
     desc: '体は平凡。だがテレビで観続けたプロレスの「流れ」を読む目は、誰にも負けない。'
   },
   athlete: {
@@ -154,7 +129,7 @@ var PW_BACKGROUNDS = {
     achCap: 3,
     achLabels: ['独学トレーニングの日々', '地元のジムで頭角を現した', 'アマレス大会入賞', 'アマレス全国大会出場'],
     achStats: { pow: 2, spd: 2, stand: 2, throw: 2, ground: 2 },
-    scoutFit: ['zennihon', 'shinnihon', 'pancrase'],
+    scoutFit: ['uwf'],
     desc: '全部が平均点。だが欠点もない。伸びしろは努力次第。'
   }
 };
@@ -193,7 +168,7 @@ var PW_VT_OPPONENTS = [
 // ---------- NPC選手の能力の時代変化（覚醒・衰え・復活） ----------
 // 日付が from に達すると、その選手の能力値が stats（部分上書き）で切り替わる。
 // 複数の段階がある場合は時系列順に重ねて適用される（engine.js の syncNpcPhases）。
-// tag は画面表示用の一言（覚醒／上昇／衰え／復活）。base（wrestlers.js）は1995年時点の数字。
+// tag は画面表示用の一言（覚醒／上昇／衰え／復活）。base（wrestlers.js）は1990年時点の数字。
 var PW_STAT_PHASES = {
 // 田村潔史：UFW時代は中堅（baseを中堅に設計）→ 1996年6月のリングズ移籍で覚醒
 '田村潔史': [
@@ -211,36 +186,40 @@ var PW_STAT_PHASES = {
 '蝶野昌洋': [
   { from: { y: 1997, m: 1 }, tag: '覚醒', stats: { cha: 96, brain: 90, stand: 84 } }
 ],
-// 小橋建太：1997年以降に段階的に上昇し「絶対王者」の数字へ
+// 小橋建太：90年代半ばに四天王の一角へ上がり、1997年以降に段階的に上昇して「絶対王者」の数字へ
 '小橋建太': [
+  { from: { y: 1996, m: 7 }, tag: '上昇', stats: { hp: 88, sta: 90, dur: 92, pow: 92, spd: 68, stand: 90, throw: 80, ground: 55, cha: 82, brain: 80 } },
   { from: { y: 1997, m: 7 }, tag: '上昇', stats: { stand: 92, brain: 86, cha: 86 } },
   { from: { y: 2000, m: 6 }, tag: '覚醒', stats: { hp: 90, sta: 93, dur: 95, pow: 95, spd: 70, stand: 94, throw: 82, ground: 60, cha: 90, brain: 90 } }
+],
+// 三沢光明：1990年に素顔で再出発し、90年代半ばに四天王の中心の数字へ
+'三沢光明': [
+  { from: { y: 1995, m: 1 }, tag: '上昇', stats: { hp: 90, sta: 92, dur: 94, pow: 88, spd: 70, stand: 93, throw: 86, ground: 68, cha: 88, brain: 94 } }
+],
+// 川田利昭：90年代半ばに四天王の一角の数字へ
+'川田利昭': [
+  { from: { y: 1995, m: 1 }, tag: '上昇', stats: { hp: 86, sta: 88, dur: 90, pow: 86, spd: 66, stand: 92, throw: 78, ground: 60, cha: 78, brain: 84 } }
+],
+// 佐々木健助：1997年夏に新エースの数字へ
+'佐々木健助': [
+  { from: { y: 1997, m: 8 }, tag: '上昇', stats: { hp: 84, sta: 82, dur: 86, pow: 90, spd: 60, stand: 82, throw: 76, ground: 52, cha: 74, brain: 68 } }
 ],
 // 山本義久：1997年のトーナメント制覇で覚醒
 '山本義久': [
   { from: { y: 1997, m: 12 }, tag: '覚醒', stats: { hp: 78, sta: 86, dur: 78, pow: 72, spd: 82, stand: 88, throw: 62, ground: 88, cha: 70, brain: 74 } }
-],
-// ハヤブーサ：1997〜99年にFWMのエース級へ上昇（2001年の事故で引退するまで）
-'ハヤブーサ': [
-  { from: { y: 1998, m: 1 }, tag: '上昇', stats: { dur: 70, stand: 90, cha: 88, brain: 84 } },
-  { from: { y: 1999, m: 9 }, tag: '覚醒', stats: { hp: 76, dur: 74, pow: 70, stand: 92, throw: 82, cha: 90, brain: 86 } }
 ],
 // 前田月明：1997年以降、怪我でゆっくり低下（1999年2月の引退に地続き）
 '前田月明': [
   { from: { y: 1997, m: 4 }, tag: '衰え', stats: { hp: 82, sta: 78, dur: 80, pow: 84, spd: 72, stand: 90, ground: 86 } },
   { from: { y: 1998, m: 7 }, tag: '衰え', stats: { hp: 80, sta: 70, dur: 74, pow: 80, spd: 64, stand: 86, ground: 82 } }
 ],
-// ヨコズナ：体重で低下（2000年10月の死去に地続き）
-'ヨコズナ': [
-  { from: { y: 1997, m: 1 }, tag: '衰え', stats: { sta: 52, spd: 26, dur: 92, stand: 74 } },
-  { from: { y: 1999, m: 1 }, tag: '衰え', stats: { hp: 84, sta: 44, spd: 22, stand: 70, throw: 66 } }
-],
 // 鈴木実：1998年以降、腰の怪我で低下
 '鈴木実': [
   { from: { y: 1998, m: 1 }, tag: '衰え', stats: { hp: 74, sta: 76, dur: 74, spd: 74, stand: 80, ground: 90 } }
 ],
-// 武藤啓司：90年代後半に膝で低下 → 2002年の善日本移籍で復活（二段の変化）
+// 武藤啓司：90年代半ばに三銃士の中心の数字へ → 後半に膝で低下 → 2002年の善日本移籍で復活
 '武藤啓司': [
+  { from: { y: 1995, m: 1 }, tag: '上昇', stats: { hp: 82, sta: 84, dur: 80, pow: 78, spd: 82, stand: 85, throw: 82, ground: 72, cha: 88, brain: 86 } },
   { from: { y: 1999, m: 1 }, tag: '衰え', stats: { hp: 76, sta: 76, dur: 72, spd: 70, stand: 80, throw: 78 } },
   { from: { y: 2002, m: 1 }, tag: '復活', stats: { hp: 80, sta: 82, dur: 78, spd: 76, stand: 88, throw: 84, cha: 92, brain: 90 } }
 ]
@@ -282,8 +261,9 @@ var PW_TRAITS = {
   champion: { name: '頂点を獲る男', desc: 'ベルトのために生きる。パワー・投げ技の練習の伸びが少し良くなり、王座戦でのファンの伸びが大きくなる。' }
 };
 
-// ゲームの時間軸
-var PW_START = { y: 1995, m: 4 };
-var PW_END = { y: 2015, m: 3 };      // 現役20年で区切り
-var PW_RETIRE_CHOICE_FROM = { y: 2010, m: 4 }; // 15年目から引退を選べる
+// ゲームの時間軸（1990年開始・U系特化への作り替え）
+var PW_START = { y: 1990, m: 4 };
+var PW_END = { y: 2010, m: 3 };      // 現役20年で区切り
+var PW_RETIRE_CHOICE_FROM = { y: 2005, m: 4 }; // 15年目から引退を選べる
 var PW_PERIODS = ['上旬', '下旬']; // v1.4：月2回行動（中旬を廃止）
+var PW_SAVE_VERSION = 2; // セーブ形式の版。1995年開始前提の旧セーブ（version 1）は読み込まない

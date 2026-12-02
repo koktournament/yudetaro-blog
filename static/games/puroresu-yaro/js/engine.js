@@ -13,11 +13,11 @@ function wrestlers() { return g.PW_WRESTLERS || [];}
 function eventsData() { return g.PW_EVENTS || PW_FALLBACK_EVENTS;}
 // events.js が無い場合の最小限フォールバック（グレイシーショックと解散系のみ）
 var PW_FALLBACK_EVENTS = [
+{ y: 1990, m: 12, scope: 'uwf', kind: 'dissolve', title: 'UWF解散', text: 'UWFが解散を発表した。前田月明は新団体「リングズ」の旗揚げを、高田延彦は「UFWインターナショナル」の旗揚げを、藤腹喜明は「藤腹組」の旗揚げを、それぞれ宣言している。'},
 { y: 1996, m: 12, scope: 'ufw', kind: 'dissolve', title: 'UFWインターナショナル解散', text: '後楽園ホールで最終興行が開かれ、UFWインターナショナルは解散した。'},
+{ y: 1996, m: 12, scope: 'fujihara', kind: 'dissolve', title: '藤腹組、看板を下ろす', text: '藤腹組が正式に活動を終え、看板を下ろした。'},
 { y: 1997, m: 10, scope: 'world', kind: 'world', title: 'グレイシーショック', text: '東京ドームの総合格闘技イベントで、グレイシー一族の最強の男が高田伸彦を腕ひしぎ十字固めで破った。プロレスは本当に強いのか――全団体の控室に、重い空気が流れ始める。'},
-{ y: 1998, m: 1, scope: 'wra', kind: 'dissolve', title: 'WRA、所属選手の契約解除', text: 'WRAが所属選手全員の契約解除を発表した。団体は興行会社として細く残る道を選んだ。'},
-{ y: 2002, m: 2, scope: 'rings', kind: 'dissolve', title: 'リングズ活動停止', text: 'リングズ最終興行が横浜で行われ、同日をもってリングズは活動を停止した。'},
-{ y: 2002, m: 2, scope: 'fwm', kind: 'dissolve', title: 'FWM倒産', text: 'FWMの最終興行が行われ、団体は事実上倒産した。'}
+{ y: 2002, m: 2, scope: 'rings', kind: 'dissolve', title: 'リングズ活動停止', text: 'リングズ最終興行が横浜で行われ、同日をもってリングズは活動を停止した。'}
 ];
 
 function absOf(y, m) { return y * 12 + (m - 1);}
@@ -85,7 +85,49 @@ return!!(st.npcRetired && st.npcRetired[name]);
 function rosterOf(st, pid) {
 syncNpcMoves(st);
 syncNpcRetire(st);
-return wrestlers().filter(function (w) { return effPromo(st, w) === pid &&!st.npcRetired[w.name]; });
+var abs = absOf(st.date.y, st.date.m);
+return wrestlers().filter(function (w) {
+if (effPromo(st, w)!== pid || st.npcRetired[w.name]) return false;
+// appear（登場年月）がある選手は、その年月になるまで現れない（桜庭の1993年デビュー等）
+if (w.appear && absOf(w.appear.y, w.appear.m) > abs) return false;
+return true;
+});
+}
+
+// ---------- 団体の「今」：旗揚げ前／現役／解散済み ----------
+// founded（data.js）があれば、その年月より前は団体として存在しない。
+// 解散は events の kind:'dissolve' の年月（dissolveAbs）で判定する。
+function promoFoundedAbs(pid) {
+var p = PROMOS[pid];
+return (p && p.founded)? absOf(p.founded.y, p.founded.m): -Infinity;
+}
+function promoState(st, pid) {
+var p = PROMOS[pid];
+if (!p) return 'gone';
+var abs = absOf(st.date.y, st.date.m);
+if (abs < promoFoundedAbs(pid)) return 'unfounded';
+var d = dissolveAbs()[pid];
+if (d !== undefined && abs >= d) return 'dissolved';
+return 'active';
+}
+// 入門先として選べるか：U系（playable）で、旗揚げ済み・未解散の団体だけ。
+// ただし入門フェーズでUWF解散後に限り、後継3団体（＋旗揚げ後のバンクラス）への入門を許す
+// （分裂の選択で行き先を決めた練習生が、旗揚げを待って入門する形）。
+function joinablePromos(st) {
+var abs = absOf(st.date.y, st.date.m);
+return Object.keys(PROMOS).filter(function (pid) {
+var p = PROMOS[pid];
+if (!p.playable) return false;
+if (promoState(st, pid) === 'active') return true;
+if (st.phase === 'entry' && st.dissolved.uwf && abs >= promoFoundedAbs(pid) && promoState(st, pid)!== 'dissolved') return true;
+return false;
+});
+}
+// 移籍先として選べるか：U系（playable）で、旗揚げ済み・未解散・現在と別の団体
+function transferablePromos(st) {
+return Object.keys(PROMOS).filter(function (pid) {
+return PROMOS[pid].playable && pid!== st.promotionId && promoState(st, pid) === 'active';
+});
 }
 
 // ---------- NPC選手の能力の時代変化（覚醒・衰え・復活） ----------
@@ -224,9 +266,9 @@ potential[s] = genius? clamp(stats[s] + ri(30, 44), 78, 99): clamp(stats[s] + ri
 });
 
 var st = {
-version: 1,
+version: g.PW_SAVE_VERSION || 2,
 date: { y: g.PW_START.y, m: g.PW_START.m, t: 0},
-phase: 'entry', // entry | rookie | mexico | active | retirement | finished
+phase: 'entry', // entry | rookie | active | retirement | finished
 player: {
 name: opts.name || '名無しの若者', background: opts.background,
 achGrade: grade, achLabel: bg.achLabels[grade], height: height, genius: genius,
@@ -245,16 +287,16 @@ fatigueUntilAbs: -1, // 疲労で練習できない最終月（abs）。-1は疲
 growthFrac: {}, // 天井超過分の半減成長の端数蓄積（能力key→0以上1未満）
 hpNow: stats.hp // 行動力としての現在HP（上限＝能力値HP）
 },
-promotionId: null, scout: null, failedTests: {}, mexicoOffered: false,
+promotionId: null, scout: null, failedTests: {},
 firedSpot: {}, pendingSpot: null, // 団体独自スポットイベントの発生管理（v1.4）
 firedScenes: {}, pendingScene: null, sceneQueue: [], // 節目シーン集の発生管理（1回きり管理・表示待ち・キュー）
 policies: {}, // 団体方針フラグ（団体ID→方針ID）。グレイシーショック後の対応シーンで立ち、所属中のみ効く
 npcMoves: {}, // NPC選手の所属上書き（名前→団体ID）。時代イベントの移籍を実体化する
 npcRetired: {}, // NPC選手の引退・死去（名前→true）。時代イベントの retires/returns を実体化する
 npcPhases: {}, // NPC選手の能力の時代変化（名前→{stats, tag}）。PW_STAT_PHASES を日付から再構築する
-rookieStartAbs: 0, debutAbs: 0, mexicoStartAbs: 0,
+rookieStartAbs: 0, debutAbs: 0,
 champions: {}, feud: null, mustTransfer: false, pendingSplit: null, pendingMonthly: null,
-pendingNomination: false, nominationCooldownAbs: -99,
+pendingUwfSplit: false, // 1990年12月のUWF解散時、練習生のまま誰につくか選ぶ必須イベント
 pendingMandatory: null, // 断れない必須試合のキュー（対抗戦の代表選出など）。{kind, id, oppPromo, fanMult, title}
 pendingBrideOffer: false, // ブライド参戦オファー（断れる通常オファー）
 pendingQuiz: null, // デビュー3年目の問いかけ（{step, scores, firstAxis}）
@@ -279,7 +321,8 @@ return null;
 // ---------- 入門 ----------
 function testInfo(st, pid) {
 var p = PROMOS[pid];
-if (!p || p.region!== 'domestic') return null;
+if (!p || p.region!== 'domestic' ||!p.playable) return null;
+if (joinablePromos(st).indexOf(pid) < 0) return null; // 旗揚げ前・解散済みの団体には入門できない
 if (!p.test) return { pid: pid, noTest: true, pass: true};
 var sum = 0;
 p.test.stats.forEach(function (s) { sum += st.player.stats[s];});
@@ -309,11 +352,7 @@ st.failedTests[pid] = true;
 var lines = [];
 if (info.heightBlock) lines.push(p.name + 'の入門テスト：身長が足りず、門前で落とされた。');
 else lines.push(p.name + 'の入門テストは不合格だった。（合計' + info.total + '／合格ライン' + info.threshold + '）');
-// メキシコ逆輸入ルートの提示条件：身長で弾かれた
-if (st.player.height < 168 && info.heightBlock) {
-st.mexicoOffered = true;
-lines.push('――だが、道は国内だけじゃない。メキシコでデビューして、逆輸入で帰ってくるレスラーもいる。');
-}
+lines.push('門はまだ閉ざされていない。自主トレで力を付けて、もう一度叩けばいい。');
 return { ok: false, lines: lines};
 }
 function acceptScout(st) {
@@ -322,30 +361,22 @@ var pid = st.scout.promotionId; st.scout = null;
 var j = joinPromotion(st, pid, 'スカウト');
 return { ok: true, lines: [PROMOS[pid].name + 'からスカウトが来た。能力は問われない。実績が開いた門だ。', j.lines[0]]};
 }
-function takeMexicoRoute(st) {
-st.phase = 'mexico';
-st.promotionId = 'clml';
-st.mexicoStartAbs = absOf(st.date.y, st.date.m);
-st.player.promMonths.clml = 0;
-pushHistory(st, '国内の門が閉ざされ、メキシコへ渡った。CLMLでデビューを目指す。');
-fireScene(st, null, 'join', { once: 'join', ctx: { org: 'clml' } }); // 節目シーン：入門の日（CLMLの会長）
-return { lines: ['メキシコへ渡った。言葉も流儀も違う場所で、覆面の世界の門を叩く。ここでデビューして、名を上げて帰る――逆輸入の道だ。']};
-}
-function mexicoChoice(st, choice) {
-st.mexicoChoicePending = false;
-// 6ヶ月の修行後：'stay' CLML所属で本格デビュー / それ以外は日本団体ID（逆輸入）
-if (choice === 'stay') {
-st.phase = 'active'; st.debutAbs = absOf(st.date.y, st.date.m);
-st.player.fans = Math.max(st.player.fans, 60);
-pushHistory(st, 'メキシコに残る道を選んだ。CLMLのレスラーとして生きていく。');
-return { lines: ['メキシコに残った。アレナの熱気の中で、ルチャドールとして本格デビューする。']};
-}
-var pid = choice, p = PROMOS[pid];
-st.promotionId = pid; st.phase = 'active'; st.debutAbs = absOf(st.date.y, st.date.m);
-st.player.fans = Math.max(st.player.fans + 250, 300);
-st.player.reverseImport = true;
-pushHistory(st, 'メキシコで名を上げ、' + p.name + 'へ逆輸入された。');
-return { lines: ['メキシコ帰りの逆輸入レスラーとして、' + p.name + 'と契約した。入門の門前で落とされた男が、箔を付けて帰ってきた。']};
+// ---------- UWF分裂の選択（1990年12月、練習生のまま誰につくか） ----------
+// 行き先は旗揚げ前の団体でもよい（旗揚げを待ってデビューする）。所属は即座に移し、
+// デビューは「新弟子10ヶ月」と「行き先の旗揚げ」の遅い方でゲートされる（monthRollover）。
+var UWF_SPLIT_DESTS = ['rings', 'ufw', 'fujihara'];
+function chooseUwfSplit(st, dest) {
+if (!st.pendingUwfSplit) return { lines: [] };
+if (UWF_SPLIT_DESTS.indexOf(dest) < 0) return { lines: [] };
+st.pendingUwfSplit = false;
+st.promotionId = dest;
+var p = PROMOS[dest];
+var lines = [];
+if (dest === 'ufw') lines.push('高田延彦について行くことにした。一期上の田村潔史も、同じ道を選んだ。旗揚げは1991年5月。それまで、練習生として体を作り続ける。');
+else if (dest === 'rings') lines.push('前田月明について行くことにした。田村潔史は高田と共にUFWインターナショナルへ行く。先輩とは、別のリングで戦うことになる。旗揚げは1991年5月。');
+else lines.push('藤腹喜明について行くことにした。船木政勝、鈴木実も藤腹組へ。田村潔史は高田と共にUFWインターナショナルへ行く。旗揚げは1991年2月。関節の道場で、練習生として再出発だ。');
+pushHistory(st, 'UWF解散。練習生のまま、' + p.name + 'へついていく道を選んだ。');
+return { lines: lines };
 }
 
 // ---------- 時間 ----------
@@ -368,7 +399,7 @@ var abs = absOf(st.date.y, st.date.m);
 syncNpcMoves(st);
 syncNpcRetire(st);
 // 所属月数の記録
-if (st.promotionId && (st.phase === 'rookie' || st.phase === 'active' || st.phase === 'mexico')) {
+if (st.promotionId && (st.phase === 'rookie' || st.phase === 'active')) {
 st.player.promMonths[st.promotionId] = (st.player.promMonths[st.promotionId] || 0) + 1;
 }
 // 世界イベント
@@ -407,17 +438,14 @@ s.pow = Math.max(10, s.pow - d); s.spd = Math.max(10, s.spd - d); s.sta = Math.m
 out.notices.push({ kind: 'age', title: '衰え', text: age + '歳。体のキレが、少しずつ落ちていくのを感じる。'});
 }
 }
+// デビューのゲート：新弟子10ヶ月と、所属団体の旗揚げの遅い方
+// （UWF分裂で旗揚げ前の団体を選んだ練習生は、旗揚げ時点で新弟子期間を終えた扱いになる）
+var debutGateAbs = st.rookieStartAbs + 10;
+if (st.promotionId) debutGateAbs = Math.max(debutGateAbs, promoFoundedAbs(st.promotionId));
 // デビュー前夜シーン（デビューする月の直前に、先輩の一言）
-if (st.phase === 'rookie' && abs - st.rookieStartAbs === 9) fireScene(st, out, 'debut_eve', { once: 'debut_eve' });
+if (st.phase === 'rookie' && abs === debutGateAbs - 1) fireScene(st, out, 'debut_eve', { once: 'debut_eve' });
 // 新弟子期間の終了 → デビュー
-if (st.phase === 'rookie' && abs - st.rookieStartAbs >= 10) doDebut(st, out);
-// メキシコ修行の終了 → 進路選択
-if (st.phase === 'mexico' && abs - st.mexicoStartAbs >= 6 &&!st.mexicoChoicePending) {
-st.mexicoChoicePending = true;
-out.notices.push({ kind: 'mexicoChoice', title: 'メキシコでの半年が過ぎた', text: 'アレナで名前を覚えられ始めた。メキシコに残るか、日本へ逆輸入されるか。進路を選ぶ時が来た。'});
-}
-// 真日本のVT指名
-maybeNomination(st, out, abs);
+if (st.phase === 'rookie' && abs >= debutGateAbs) doDebut(st, out);
 // 現役20年の区切り
 if (abs > absOf(g.PW_END.y, g.PW_END.m) && st.phase!== 'retirement' && st.phase!== 'finished') {
 st.phase = 'retirement';
@@ -442,7 +470,11 @@ if (e.kind === 'world') { st.gracieShock = true;}
 if (e.kind === 'dissolve') {
 st.dissolved[e.scope] = true;
 if (st.champions[e.scope] === 'PLAYER') st.champions[e.scope] = null;
-if (mine && (st.phase === 'active' || st.phase === 'rookie')) {
+if (mine && st.phase === 'rookie' && e.scope === 'uwf') {
+// 1990年12月のUWF解散：まだ練習生。移籍ではなく「誰について行くか」の必須選択になる
+st.pendingUwfSplit = true;
+notice.uwfSplit = true;
+} else if (mine && (st.phase === 'active' || st.phase === 'rookie')) {
 st.mustTransfer = true;
 notice.mustTransfer = true;
 if (st.player.isChampion && st.promotionId === e.scope) { st.player.isChampion = false;}
@@ -587,8 +619,7 @@ delta *= statusF;
 if (st.player.isChampion && kind === 'normal') delta *= 1.3;
 delta = Math.round(delta);
 // 団体方針（グレイシーショック後の対応）の実効。ファンが増える場合にだけ、控えめに乗る
-if (delta > 0 && orgPolicy(st) === 'gekito' && quality >= 70) delta = Math.round(delta * 1.15); // 善日本：激闘の重み
-if (delta > 0 && kind === 'normal' && orgPolicy(st) === 'local') delta = Math.round(delta * 1.1); // WRA／みちのぐ：地方興行の再評価
+
 // 形質（デビュー3年目の問いかけ）の実効
 if (st.player.trait === 'jissen' && (kind === 'vt' || kind === 'bride') && win) delta = Math.round(delta * 1.25); // 実戦の求道者：真剣勝負での勝利の重み
 if (st.player.trait === 'nekkyo' && delta > 0) delta = Math.round(delta * 1.1); // 熱狂させるプロ：ファンの伸び
@@ -1109,7 +1140,7 @@ return { name: conf.name, generic: kindKey, stats: stats };
 }
 function genericChance(st, careerM) {
 var gp;
-if (careerM < 0) gp = 0.60;        // デビュー前（メキシコ修行中など）
+if (careerM < 0) gp = 0.60;        // デビュー前
 else if (careerM < 12) gp = 0.55;  // デビュー後1年
 else if (careerM < 36) gp = 0.35;  // 〜3年
 else if (careerM < 72) gp = 0.20;  // 〜6年
@@ -1150,18 +1181,6 @@ out.notices.push({ kind: 'debut', title: 'デビュー戦', text: res.lines.join
 pushHistory(st, promo.name + 'でデビュー。対 ' + opp.name + '、' + (res.win? '勝利': res.draw? '引き分け': '敗北') + '。');
 }
 
-// ---------- 真日本のVT指名 ----------
-function maybeNomination(st, out, abs) {
-if (st.phase!== 'active' || st.promotionId!== 'shinnihon' ||!st.gracieShock) return;
-if (st.pendingNomination || abs < st.nominationCooldownAbs || st.player.injury > 0) return;
-var bg = BGS[st.player.background];
-var ama = (st.player.background === 'wrestling' && st.player.achGrade >= 2) || (st.player.stats.ground + st.player.stats.throw) / 2 >= 62;
-if (ama && R() < 0.10) {
-st.pendingNomination = true;
-out.notices.push({ kind: 'nomination', title: '象徴からの指名', text: '「プロレスは最強だ。真日本こそ最強だ」――象徴の思想のもと、異種格闘技戦への出場者に、お前の名前が挙がった。受けるか、断るか。'});
-}
-}
-
 // ---------- 対抗戦と「断れない試合」（必須試合キュー） ----------
 // 他団体との試合は、文脈（史実の対抗戦・代表選出イベント）がある形でだけ入れる。
 // 代表に選ばれた試合は断れない：st.pendingMandatory に積み、UIは出場ボタンだけを出す。
@@ -1185,33 +1204,28 @@ out.notices.push(notice);
 pushHistory(st, '【' + notice.title + '】' + PROMOS[m.oppPromo].name + 'との対抗戦の代表に選ばれた。断る道はない。');
 }
 // 1995年10月「真日本対UFW全面対抗戦」の当事者化。
-// デビュー済みなら代表戦（断れない試合）、新弟子なら会場で見届ける側の物語イベント。
-// ゲーム開始が1995年4月・新弟子期間10ヶ月のため、通常は新弟子側が発火する。
+// UFW所属でデビュー済みなら代表戦（断れない試合）。他のU団体所属時は見届ける側の物語イベント。
 function checkInterprom95(st, out) {
 if (st.date.y!== 1995 || st.date.m!== 10) return;
-if (st.promotionId!== 'shinnihon' && st.promotionId!== 'ufw') return;
+if (!st.promotionId) return;
 if (!st.firedSpot) st.firedSpot = {};
 if (st.firedSpot.pw_taikou95) return;
 st.firedSpot.pw_taikou95 = true;
-var rival = st.promotionId === 'shinnihon'? 'ufw': 'shinnihon';
-if (st.phase === 'active' &&!st.pendingMandatory && st.player.injury === 0 && rosterOf(st, rival).length) {
-var txt = st.promotionId === 'shinnihon'?
-'東京ドーム、真日本対UFWインターナショナルの全面対抗戦。その代表の一人に、お前の名前が挙がった。王道の看板と団体の意地を背負う一戦だ。選ばれた以上、断る道はない。':
-'東京ドーム、真日本プロレスとの全面対抗戦。その代表の一人に、お前の名前が挙がった。「最強」の看板を背負う一戦だ。選ばれた以上、断る道はない。';
-queueMandatory(st, out, { kind: 'interprom', id: 'taikou95', oppPromo: rival, fanMult: 2.6, title: '全面対抗戦・代表戦' },
+if (st.promotionId === 'ufw' && st.phase === 'active' &&!st.pendingMandatory && st.player.injury === 0 && rosterOf(st, 'shinnihon').length) {
+var txt = '東京ドーム、真日本プロレスとの全面対抗戦。その代表の一人に、お前の名前が挙がった。「最強」の看板を背負う一戦だ。選ばれた以上、断る道はない。';
+queueMandatory(st, out, { kind: 'interprom', id: 'taikou95', oppPromo: 'shinnihon', fanMult: 2.6, title: '全面対抗戦・代表戦' },
 { kind: 'mandatory', mandatoryId: 'taikou95', title: '全面対抗戦――代表に選ばれた', text: txt });
 return;
 }
-// 新弟子：見届ける側
-var watch = st.promotionId === 'shinnihon'?
-'東京ドーム。真日本対UFWインターナショナルの全面対抗戦を、新弟子のお前は会場の設営と雑用をこなしながら、リングサイドのすぐ近くで見た。メインでは武藤啓司が高田伸彦を破り、真日本が5勝3敗で勝ち越した。6万人の地鳴りのような歓声が、腹の底に響いた。――いつか自分も、あのリングの真ん中に立つ。そう思わずにはいられない夜だった。':
-'東京ドーム。真日本プロレスとの全面対抗戦を、新弟子のお前はセコンドの手伝いをしながら見つめた。結果は真日本の5勝3敗。メインでは大将・高田伸彦が武藤啓司に敗れた。控室に戻る先輩たちの、誰も口を開かない重い空気。「最強」を掲げる団体の現実を、デビュー前の体に刻み込んだ夜だった。';
-var fx = st.promotionId === 'shinnihon'? { stats: { brain: 1, cha: 1 }}: { stats: { brain: 2 }};
-var res = applyMonthlyFx(st, fx);
+// 見届ける側（UFWの新弟子／他のU団体所属）
+var watch = st.promotionId === 'ufw'?
+'東京ドーム。真日本プロレスとの全面対抗戦を、新弟子のお前はセコンドの手伝いをしながら見つめた。結果は真日本の5勝3敗。メインでは大将・高田伸彦が武藤啓司に敗れた。控室に戻る先輩たちの、誰も口を開かない重い空気。「最強」を掲げる団体の現実を、デビュー前の体に刻み込んだ夜だった。':
+'東京ドーム。真日本プロレス対UFWインターナショナルの全面対抗戦が開かれた。結果は真日本の5勝3敗、メインでは武藤啓司が高田伸彦を破った。Uの本流が王道に挑んだ夜の熱は、テレビ越しでも伝わってきた。――外の世界の頂点は、まだ遠い。';
+var res = applyMonthlyFx(st, { stats: { brain: 2 }});
 var body = watch;
 if (res.notes.length) body += '\n（' + res.notes.join('、') + '）';
 out.notices.push({ kind: 'taikouWatch', title: '東京ドームの全面対抗戦', text: body });
-pushHistory(st, '東京ドームの全面対抗戦を、新弟子として間近で見届けた。');
+pushHistory(st, '東京ドームの全面対抗戦を見届けた。');
 }
 // 汎用の対抗戦スポット：全面対抗戦が組まれ、団体の代表に選ばれる（キャリアで1回まで・断れない）
 function rollInterprom(st, out) {
@@ -1547,7 +1561,7 @@ return { notes: notes, fatigueHit: fatigueHit};
 }
 function rollMonthlyEvent(st, out) {
 if (!st.promotionId || st.pendingMonthly) return;
-if (st.phase!== 'rookie' && st.phase!== 'active' && st.phase!== 'mexico') return;
+if (st.phase!== 'rookie' && st.phase!== 'active') return;
 var pool = monthlyEventsData().filter(function (e) {
 if (e.pool === 'org' && e.org!== st.promotionId) return false;
 return monthlyReqOk(st, e);
@@ -1593,16 +1607,13 @@ return { lines: lines};
 function spotEventsData() { return g.PW_SPOT_EVENTS || [];}
 // 団体方針フラグ（グレイシーショック後の対応シーンで立つ）。現在所属中の団体の方針だけが効く。
 // sogo（リングズ／バンクラス）：寝技・立ち技の練習効率+20%。shomei（藤腹組）：VT出場間隔が短くなる。
-// gekito（善日本）：quality70以上の試合でファン増+15%。local（WRA／みちのぐ）：通常試合のファン増+10%。
 function orgPolicy(st) { return (st.policies && st.promotionId)? (st.policies[st.promotionId] || null): null;}
 function spotReqOk(st, e) {
 if (!st.promotionId || e.org!== st.promotionId) return false;
 if (st.firedSpot && st.firedSpot[e.id]) return false;
 var r = e.req || {};
 var ph = r.phase || 'active';
-if (ph!== 'any' && st.phase!== ph) {
-if (!(st.phase === 'mexico' && ph === 'active')) return false; // メキシコ修行中はCLML所属として扱う
-}
+if (ph!== 'any' && st.phase!== ph) return false;
 if (r.minMonths && (st.player.promMonths[st.promotionId] || 0) < r.minMonths) return false;
 if (r.minFans && st.player.fans < r.minFans) return false;
 if (r.at) { var a = absOf(st.date.y, st.date.m), ta = absOf(r.at.y, r.at.m); if (a < ta || a > ta + 11) return false;} // 年表イベントの発火窓は12ヶ月（当月＋11ヶ月）。pending競合での取り逃しを防ぐ
@@ -1611,7 +1622,7 @@ return true;
 }
 function rollSpotEvent(st, out) {
 if (!st.promotionId || st.pendingSpot || st.pendingMonthly) return;
-if (st.phase!== 'rookie' && st.phase!== 'active' && st.phase!== 'mexico') return;
+if (st.phase!== 'rookie' && st.phase!== 'active') return;
 if (!st.firedSpot) st.firedSpot = {};
 var pool = spotEventsData().filter(function (e) { return spotReqOk(st, e);});
 if (!pool.length) return;
@@ -1873,7 +1884,7 @@ consume(); break;
 }
 case 'match': {
 if (st.phase === 'rookie') { out.lines = ['まだデビューしていない。新弟子は練習あるのみ。']; break; }
-if (st.phase !== 'active' && st.phase !== 'mexico') { out.lines = ['今は試合ができない。']; break; }
+if (st.phase !== 'active') { out.lines = ['今は試合ができない。']; break; }
 if (st.player.injury > 0) { out.lines = ['怪我で欠場中だ。']; break;}
 if (st.mustTransfer) { out.lines = ['所属団体がない。移籍先を決めなければならない。']; break;}
 var opp = pickOpponent(st);
@@ -1967,7 +1978,7 @@ case 'mandatory': {
 var pm = st.pendingMandatory;
 if (!pm) { out.lines = ['予定されている必須試合はない。']; break;}
 if (st.phase!== 'active') { out.lines = ['今は出場できない。']; break;}
-if (st.player.injury > 0) { out.lines = ['怪我で欠場中だ。回復するまで試合は延期される。']; break;}
+if (st.player.injury > 0) { out.lines = ['怪我で欠場中だ。回復するまで試合は延期される。']; consume(); break;} // 延期でも時間は進む（回復を待つ間に詰まらないように）
 st.pendingMandatory = null;
 if (pm.kind === 'defense') {
 // 王座防衛戦：指名された挑戦者と、王座戦のルール（実況・倍率・エース効果）で戦う
@@ -2004,33 +2015,18 @@ out.lines = rb.lines; out.beats = rb.beats; out.skeleton = rb.skeleton;
 out.lines.push('（総合格闘技「ブライド」への参戦）');
 consume(); break;
 }
-case 'vtAccept': {
-if (!st.pendingNomination) { out.lines = ['指名は来ていない。']; break;}
-st.pendingNomination = false;
-out.lines = ['象徴の指名を受けた。逃げ場はない。'];
-// 指名の行き先が、旗揚げしたブライドのリングになる場合がある
-if (brideFounded(st) && R() < 0.5 && bridePool(st).length) {
-out.lines.push('行き先は、総合格闘技「ブライド」のリングだった。');
-var rb2 = doBrideMatch(st, out);
-if (rb2) { out.lines = out.lines.concat(rb2.lines); if (rb2.beats) out.beats = rb2.beats; consume(); }
-break;
-}
-var saveAbs = st.player.lastVtAbs; st.player.lastVtAbs = -99;
-var rr = doAction(st, { type: 'vt'});
-st.player.lastVtAbs = Math.max(saveAbs, st.player.lastVtAbs);
-out.lines = out.lines.concat(rr.lines); out.notices = out.notices.concat(rr.notices);
-if (rr.beats) out.beats = rr.beats;
-break;
-}
 case 'transfer': {
 if (st.phase !== 'active' && !st.mustTransfer) { out.lines = ['今は移籍できない。']; break; }
 var dest = PROMOS[action.to];
 if (!dest || action.to === st.promotionId) { out.lines = ['移籍先が不正だ。']; break;}
-var dmap = dissolveAbs();
-if (dmap[action.to] && absOf(st.date.y, st.date.m) > dmap[action.to]) { out.lines = [dest.name + 'は既に活動を終えている。']; break;}
+if (transferablePromos(st).indexOf(action.to) < 0) {
+var pstate = promoState(st, action.to);
+out.lines = [pstate === 'unfounded'? dest.name + 'はまだ旗揚げされていない。': pstate === 'dissolved'? dest.name + 'は既に活動を終えている。': dest.name + 'へは移籍できない。'];
+break;
+}
 var waived = st.mustTransfer;
 var gate = dest.transferGate;
-if (!waived && st.player.fans < gate &&!(dest.region === 'overseas' && st.player.titlesWon > 0)) {
+if (!waived && st.player.fans < gate) {
 out.lines = ['実績（人気）が足りない。' + dest.name + 'への移籍にはファン' + gate + '人が目安だ。（現在' + st.player.fans + '）']; break;
 }
 if (!waived && abs - st.player.lastTransferAbs < 3) { out.lines = ['移籍の間隔が近すぎる。']; break;}
@@ -2097,13 +2093,6 @@ return { lines: ['袂を分かった。旗揚げメンバーとして新天地�
 pushHistory(st, '分裂でも団体に残った。');
 return { lines: ['残る道を選んだ。残留組の中心として、団体の再建を背負う。']};
 }
-function refuseNomination(st) {
-st.pendingNomination = false;
-st.nominationCooldownAbs = absOf(st.date.y, st.date.m) + 6;
-st.player.fans = Math.floor(st.player.fans * 0.98);
-return { lines: ['指名を断った。控室の空気が、少し冷たくなった気がした。']};
-}
-
 // ---------- 引退試合とその後 ----------
 function doRetirementMatch(st) {
 var roster = rosterOf(st, st.promotionId);
@@ -2130,9 +2119,7 @@ return res;
 function pickAfterlife(st) {
 var p = st.player;
 var yrs = function (pid) { return p.promMonths[pid] || 0;};
-var ukeiYrs = yrs('ufw') + yrs('rings') + yrs('pancrase') + yrs('fujihara');
-var indieYrs = yrs('wra') + yrs('michinoku');
-var fwmYrs = yrs('fwm');
+var ukeiYrs = yrs('uwf') + yrs('ufw') + yrs('rings') + yrs('pancrase') + yrs('fujihara');
 var patterns = [
 { id: 'champ_throne', pri: 120, ok: function () { return!!p.retiredAsChamp;},
 title: '王者のままリングを降りた男', text: 'ベルトを巻いたままリングを降りた男の第二の人生は、引く手あまただった。解説席には常に自分の席があり、団体の要職にも就いた。大きな大会のたびに「王者の目」で時代を見続け、後輩たちにとっては生きる道標であり続けた。'},
@@ -2142,12 +2129,7 @@ title: '解説者・団体の顔', text: '引退後は解説者として、そ�
 title: '道場主・若手の育成者', text: '王座を巻いた男の後半生は、道場の主になった。自分の受けた理不尽も優しさも、全部を若い新弟子たちに返していく。「入門したら全員一緒だ」と笑うのが口癖になった。'},
 { id: 'vt', pri: 80, ok: function () { return p.vtWins >= 4;},
 title: '格闘技ジムの経営者', text: '真剣勝負のリングで名を上げた男は、格闘技ジムを開いた。プロレスラーと格闘家の両方から門を叩かれる、時代の橋渡しのような存在になった。'},
-{ id: 'mexico', pri: 75, ok: function () { return!!p.reverseImport || yrs('clml') >= 36;},
-title: 'ルチャの伝道師', text: 'メキシコに縁を持った人生は、引退後も海を越えた。日本とメキシコの橋渡しとして若手をアレナへ送り込み、自分も年に一度は聖地の空気を吸いに行く。'},
-{ id: 'death', pri: 70, ok: function () { return fwmYrs >= 48;},
-title: 'デスマッチの語り部', text: '爆破の煙の中で青春を燃やした男は、その時代の語り部になった。若いファンが「あの頃」の話を聞きに来る。体の傷は勲章として、全部笑い話に変えていく。'},
-{ id: 'indie', pri: 65, ok: function () { return indieYrs >= 72;},
-title: '地元密着のプロモーター', text: 'インディーで長く生きた男は、地元のプロモーターになった。小さな体育館を満員にする喜びを知っている人間は、強い。町の祭りにリングが立つたび、自分の現役時代を思い出す。'},
+
 { id: 'popular', pri: 60, ok: function () { return p.peakFans >= 4000;},
 title: '人気者の解説者', text: '王座には届かなくても、愛された男には居場所がある。解説席とバラエティで「あの選手は面白かった」と言われ続ける後半生。プロレス脳は、リングの外でも武器になった。'},
 { id: 'trainer', pri: 50, ok: function () { return p.injuryCount >= 11;},
@@ -2164,8 +2146,8 @@ return patterns[patterns.length - 1];
 
 var PWEngine = {
 createPlayer: createPlayer, testInfo: testInfo, attemptTest: attemptTest,
-acceptScout: acceptScout, takeMexicoRoute: takeMexicoRoute, mexicoChoice: mexicoChoice,
-doAction: doAction, handleSplit: handleSplit, refuseNomination: refuseNomination,
+acceptScout: acceptScout, chooseUwfSplit: chooseUwfSplit,
+doAction: doAction, handleSplit: handleSplit,
 resolveMonthlyChoice: resolveMonthlyChoice, resolveSpotChoice: resolveSpotChoice,
 resolveSceneChoice: resolveSceneChoice, leaderName: leaderName,
 potentialHints: potentialHints, isFatigued: isFatigued,
@@ -2174,6 +2156,7 @@ doRetirementMatch: doRetirementMatch, pickAfterlife: pickAfterlife,
 effStats: effStats, phaseTagOf: phaseTagOf, brideFounded: brideFounded,
 answerQuiz: answerQuiz, declineBride: declineBride,
 rosterOf: rosterOf, effPromo: effPromo, isRetired: isRetired, orgPolicy: orgPolicy,
+promoState: promoState, joinablePromos: joinablePromos, transferablePromos: transferablePromos,
 playerAge: playerAge, composite: composite, dateStr: dateStr, dateStrM: dateStrM,
 setRng: function (fn) { R = fn;}
 };

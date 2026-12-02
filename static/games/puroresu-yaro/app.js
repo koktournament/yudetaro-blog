@@ -16,7 +16,7 @@ var app = document.getElementById('app');
 
 function esc(s) { return String(s == null? '': s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];});}
 function save() { try { if (S) localStorage.setItem(SAVE_KEY, JSON.stringify(S));} catch (e) {}}
-function loadSave() { try { var raw = localStorage.getItem(SAVE_KEY); return raw? JSON.parse(raw): null;} catch (e) { return null;}}
+function loadSave() { try { var raw = localStorage.getItem(SAVE_KEY); if (!raw) return null; var s = JSON.parse(raw); if (!s || s.version !== (window.PW_SAVE_VERSION || 2)) { clearSave(); return null;} return s;} catch (e) { return null;}}
 function clearSave() { try { localStorage.removeItem(SAVE_KEY);} catch (e) {}}
 function promo() { return S && S.promotionId? PW_PROMOTIONS[S.promotionId]: null;}
 function fans(n) { return Number(n).toLocaleString('ja-JP');}
@@ -47,11 +47,9 @@ if (ui.sceneOverride) return ui.sceneOverride;
 var pr = promo();
 if (!S) return artp('arena');
 if (S.phase === 'rookie') return artp('dojo');
-if (S.phase === 'mexico') return artp('mexico');
 if (S.player.injury > 0) return artp('injury');
 if (!pr) return artp('arena');
 if (pr.style === 'death') return artp('deathmatch');
-if (pr.style === 'lucha') return artp('mexico');
 if (pr.tier === 3) return artp('dome');
 return artp('arena');
 }
@@ -59,7 +57,7 @@ return artp('arena');
 // ---------- 1行サマリー ----------
 function summaryHTML() {
 var p = S.player, pr = promo();
-var phaseName = { rookie: '新弟子', mexico: 'メキシコ修行中', retirement: '引退へ'}[S.phase] || '';
+var phaseName = { rookie: '新弟子', retirement: '引退へ'}[S.phase] || '';
 var h = '<header class="summary">' +
 '<span class="sum-date">' + PWEngine.dateStr(S.date) + '</span>' +
 (pr? '<span class="sum-org" style="color:' + pr.color + '">' + esc(pr.short) + '</span>': '') +
@@ -127,7 +125,7 @@ return '<div class="kv">' +
 
 // ---------- 通知（情報系は場面の下にカード、判断系はポップアップへ） ----------
 function isDecision(n) {
-return!!(n.splitChoice || n.kind === 'nomination' || n.kind === 'mandatory' || n.kind === 'mexicoChoice' || n.kind === 'monthlyChoice' || n.kind === 'spotChoice' || n.kind === 'sceneChoice' || n.kind === 'brideOffer' || n.kind === 'quiz' || n.mustTransfer);
+return!!(n.splitChoice || n.uwfSplit || n.kind === 'mandatory' || n.kind === 'monthlyChoice' || n.kind === 'spotChoice' || n.kind === 'sceneChoice' || n.kind === 'brideOffer' || n.kind === 'quiz' || n.mustTransfer);
 }
 function noticeCardHTML(n) {
 return '<div class="notice' + (n.kind === 'world'? ' world': '') + (n.kind === 'debut'? ' debut': '') + '"><div class="n-title">' + esc(n.title || 'ニュース') + '</div>' + esc(n.text || '') + '</div>';
@@ -164,20 +162,13 @@ h += '<button class="primary big" onclick="PWUI.panel(\'train\')">練習する<s
 h += '<button onclick="PWUI.act({type:\'rest\'})">休養する</button>';
 return h;
 }
-if (S.phase === 'mexico') {
-h += '<button class="primary big" onclick="PWUI.act({type:\'match\'})">試合に出る<span class="sub">アレナの前座で名を売る</span></button>';
-h += '<button onclick="PWUI.panel(\'train\')">練習する</button>';
-h += '<button onclick="PWUI.act({type:\'rest\'})">休養する</button>';
-return h;
-}
 // active
 h += '<button class="primary big" onclick="PWUI.act({type:\'match\'})">試合に出る' + (S.feud? '<span class="sub">抗争戦：' + esc(S.feud.target) + '（残り' + S.feud.left + '戦）</span>': '<span class="sub">勝敗と出来は別々に決まる。人気の動きは団体次第</span>') + '</button>';
 h += '<button onclick="PWUI.panel(\'train\')">練習する</button>';
 if (!p.isChampion) h += '<button class="gold" ' + (p.fans >= pr.titleGate? '': 'disabled') + ' onclick="PWUI.act({type:\'title\'})">🏆 王座に挑戦<span class="sub">' + esc(pr.title) + '／条件：ファン' + fans(pr.titleGate) + '人（現在' + fans(p.fans) + '）</span></button>';
 if (!S.feud) h += '<button onclick="PWUI.panel(\'feud\')">🔥 抗争を始める<span class="sub">相手を選んで3戦の抗争へ</span></button>';
-var vtOk = pr.style === 'ukei' || (S.gracieShock && S.promotionId!== 'shinnihon');
+var vtOk = pr.style === 'ukei';
 if (vtOk) h += '<button onclick="PWUI.act({type:\'vt\'})">⚔ 異種格闘技戦（VT）<span class="sub">勝敗が全て。若手ほど失うものは少ない</span></button>';
-if (S.promotionId === 'shinnihon' && S.gracieShock) h += '<button disabled>⚔ VT<span class="sub">真日本では志願制ではない。象徴の指名を待て</span></button>';
 h += '<button onclick="PWUI.panel(\'transfer\')">移籍する<span class="sub">所属を変えれば、評価のされ方も変わる</span></button>';
 h += '<button onclick="PWUI.act({type:\'rest\'})">休養する</button>';
 if (abs >= retireFrom) h += '<button class="ghost" onclick="PWUI.act({type:\'retire\'})">引退を表明する</button>';
@@ -203,10 +194,11 @@ roster.map(function (w) { return '<button onclick="PWUI.act({type:\'feudStart\',
 }
 else if (ui.panel === 'transfer') {
 h += '<div class="panel-head">移籍先を検討する</div>' +
-PW_PROMOTION_ORDER.filter(function (pid) { return pid!== S.promotionId;}).map(function (pid) {
+PW_PROMOTION_ORDER.filter(function (pid) { return pid!== S.promotionId && PW_PROMOTIONS[pid].playable;}).map(function (pid) {
 var d = PW_PROMOTIONS[pid];
 var okGate = transferOk(pid);
-var meta = S.dissolved[pid]? '<span class="fail">活動停止済み</span>': okGate? '<span class="pass">移籍可能</span>': '<span class="fail">実績不足（ファン' + fans(d.transferGate) + '人が目安）</span>';
+var st8 = PWEngine.promoState(S, pid);
+var meta = st8 === 'unfounded'? '<span class="fail">まだ旗揚げされていない</span>': st8 === 'dissolved'? '<span class="fail">活動停止済み</span>': okGate? '<span class="pass">移籍可能</span>': '<span class="fail">実績不足（ファン' + fans(d.transferGate) + '人が目安）</span>';
 return orgRowHTML(pid, meta, 'transfer');
 }).join('');
 }
@@ -215,7 +207,7 @@ return h;
 }
 function transferOk(pid) {
 var p = S.player, d = PW_PROMOTIONS[pid];
-return!S.dissolved[pid] && (S.mustTransfer || p.fans >= d.transferGate || (d.region === 'overseas' && p.titlesWon > 0));
+return PWEngine.transferablePromos(S).indexOf(pid) >= 0 && (S.mustTransfer || p.fans >= d.transferGate);
 }
 function orgRowHTML(pid, metaHTML, mode) {
 var pr = PW_PROMOTIONS[pid];
@@ -269,10 +261,12 @@ h += '</div>';
 h += '<button class="primary big-btn mt" ' + (info &&!info.heightBlock? '': 'disabled') + ' onclick="PWUI.tryTest(\'' + pid + '\')">' + (failed? 'もう一度挑戦する': '入門テストを受ける') + '</button>';
 } else { // transfer
 var okGate = transferOk(pid);
+var st8 = PWEngine.promoState(S, pid);
 h += '<div class="exam-sec"><h3>移籍の条件</h3>';
-if (S.dissolved[pid]) h += '<p><span class="fail">この団体は活動を停止している。</span></p>';
+if (st8 === 'unfounded') h += '<p><span class="fail">この団体はまだ旗揚げされていない。</span></p>';
+else if (st8 === 'dissolved') h += '<p><span class="fail">この団体は活動を停止している。</span></p>';
 else if (S.mustTransfer) h += '<p>所属を失ったため、実績を問わず移籍できる。<br>やむを得ない移籍のため、ファンは減らない。</p>';
-else h += '<p>目安：ファン <b>' + fans(pr.transferGate) + '</b>人（現在 ' + fans(S.player.fans) + '人）' + (pr.region === 'overseas' && S.player.titlesWon > 0? ' ／ 王座獲得経験あり（海外は実績で門が開く）': '') + '</p>' +
+else h += '<p>目安：ファン <b>' + fans(pr.transferGate) + '</b>人（現在 ' + fans(S.player.fans) + '人）</p>' +
 '<p>自ら移籍すると、ファンの恨みで人気が減る。約 <b>' + fans(S.player.fans) + '</b>人 → 約 <b>' + fans(PWEngine.transferFanAfter(S)) + '</b>人（カリスマが高いほど減りは少ない）。</p>' +
 (okGate? '<p><span class="pass">移籍可能</span>。</p>': '<p><span class="fail">実績不足で今は移籍できない</span>。</p>');
 h += '</div>';
@@ -290,9 +284,9 @@ h += '<div class="panel mt"><h2>📖 キャリア年表</h2><div class="chronicl
 '</div></div>';
 h += '<div class="panel"><h2>記録</h2>' + recordHTML() + '</div>';
 h += '<div class="panel"><h2>世界の王座</h2><div class="roster-list">' +
-PW_PROMOTION_ORDER.map(function (pid) {
+PW_PROMOTION_ORDER.filter(function (pid) { return PWEngine.promoState(S, pid)!== 'unfounded';}).map(function (pid) {
 var pr = PW_PROMOTIONS[pid], c = S.champions[pid];
-return '<div><span style="color:' + pr.color + '">' + esc(pr.short) + '</span><span>' + (S.dissolved[pid]? '活動停止': c === 'PLAYER'? '🏆 ' + esc(S.player.name): esc(c || '空位')) + '</span></div>';
+return '<div><span style="color:' + pr.color + '">' + esc(pr.short) + '</span><span>' + (PWEngine.promoState(S, pid) === 'dissolved'? '活動停止': c === 'PLAYER'? '🏆 ' + esc(S.player.name): esc(c || '空位')) + '</span></div>';
 }).join('') + '</div></div>';
 h += '<div class="center"><button class="ghost" style="font-size:12px" onclick="PWUI.wipe()">セーブを消して最初から</button></div>';
 return h;
@@ -305,7 +299,7 @@ return '<div class="hero"><img src="' + src + '" alt="" onerror="this.remove()">
 function viewTitle() {
 var has =!!loadSave();
 return '<div style="padding-top:26px"><h1 class="game-title">プロレス野郎ゼ！</h1>' +
-'<p class="subtitle">1995年、団体乱立の時代。無名の若者の、20年のプロレス人生。</p></div>' +
+'<p class="subtitle">1990年、Uの時代。田村潔史の一期下として入門する若者の、20年のプロレス人生。</p></div>' +
 heroImg(artp('hero'), '学生時代の選択、入門テスト、スカウト。デビュー、王座、移籍、異種格闘技戦、そして引退とその後の人生。毎回変わるのは、主人公の人生だけ。') +
 '<div class="center" style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">' +
 '<button class="primary" style="font-size:17px;padding:14px 28px" onclick="PWUI.newGame()">新しい人生を始める</button>' +
@@ -320,7 +314,7 @@ return '<div class="card' + (ui.bg === id? ' selected': '') + '" onclick="PWUI.p
 '<div class="c-name">' + b.icon + ' ' + esc(b.name) + '</div><div class="c-desc">' + esc(b.desc) + '</div></div>';
 }).join('');
 return '<h1 class="game-title" style="font-size:34px">主人公を作る</h1>' +
-'<p class="subtitle">1995年4月。プロレスラーを目指す若者が、ここから生まれる。</p>' +
+'<p class="subtitle">1990年4月。プロレスラーを目指す若者が、ここから生まれる。</p>' +
 '<div class="panel mt"><h2>リングネーム</h2><input type="text" id="pname" maxlength="14" placeholder="例：若獅子たかし"></div>' +
 '<div class="panel"><h2>学生時代は？</h2><div class="cards">' + cards + '</div>' +
 '<p style="font-size:13px;color:var(--ink-dim);margin-top:10px">学生時代で初期能力が決まる。実績の格はランダム――弱小高校の補欠から全国大会優勝まで。そして低確率で、天才が生まれる。才能の天井も一人ひとり違うが、素質の片鱗は生成時に少しだけ見える。</p></div>' +
@@ -343,7 +337,7 @@ h += '<div class="panel"><h2>若者の記録 <button class="mini-btn" onclick="P
 h += '<div class="panel-head">入門先を選ぶ</div>';
 PW_PROMOTION_ORDER.forEach(function (pid) {
 var pr = PW_PROMOTIONS[pid];
-if (pr.region!== 'domestic') return;
+if (PWEngine.joinablePromos(S).indexOf(pid) < 0) return;
 var info = PWEngine.testInfo(S, pid);
 var meta;
 if (!info) meta = '';
@@ -352,11 +346,6 @@ else if (info.heightBlock) meta = '<span class="fail">身長が足りない（' 
 else meta = 'テスト：' + pr.test.stats.map(function (s) { return PW_STAT_NAMES[s];}).join('＋') + ' 合計' + info.total + '／合格' + info.threshold + '　' + (info.pass? '<span class="pass">合格見込み</span>': '<span class="fail">あと' + (info.threshold - info.total) + '</span>');
 h += orgRowHTML(pid, meta, 'entry');
 });
-if (S.mexicoOffered) {
-h += '<div class="org-row mexico"><div class="org-main"><div class="o-name">🇲🇽 メキシコでデビューする</div>' +
-'<div class="o-desc">国内の門が身長で閉ざされても、道はある。CLMLでデビューし、名を上げて逆輸入されるルート。成功すれば大きな箔が付く。</div></div>' +
-'<button class="gold org-btn" onclick="PWUI.mexico()">メキシコへ渡る</button></div>';
-}
 return h;
 }
 
@@ -377,7 +366,7 @@ function viewEnding() {
 var p = S.player;
 var after = PWEngine.pickAfterlife(S);
 var html = '<h1 class="game-title" style="font-size:32px">引退</h1>' +
-'<p class="subtitle">1995年に始まった一人のレスラーの人生が、幕を閉じた。</p>' +
+'<p class="subtitle">1990年に始まった一人のレスラーの人生が、幕を閉じた。</p>' +
 '<div class="scene mb"><img src="' + artp('retirement') + '" alt="" onerror="this.remove()"><div class="scene-fallback">満員の拍手の中で、リングを降りる。</div></div>';
 if (ui.lines.length) html += '<div class="panel">' + storyHTML(ui.lines) + '</div>';
 html += '<div class="panel"><h2>その後の人生</h2><div class="afterlife-title">' + esc(after.title) + '</div><p class="mt">' + esc(after.text) + '</p></div>';
@@ -419,17 +408,15 @@ var cev = null;
 if (cev && cev.choices) return { type: 'scene', ev: cev};
 return { type: 'sceneRaw'};
 }
+var uwfN = findNotice(function (n) { return n.uwfSplit;});
+if (uwfN || S.pendingUwfSplit) return { type: 'uwfSplit', notice: uwfN};
 var splitN = findNotice(function (n) { return n.splitChoice;});
 if (splitN || S.pendingSplit) return { type: 'split', notice: splitN};
-var nomN = findNotice(function (n) { return n.kind === 'nomination';});
-if (nomN || S.pendingNomination) return { type: 'nomination', notice: nomN};
 var brideN = findNotice(function (n) { return n.kind === 'brideOffer';});
 if (brideN || S.pendingBrideOffer) return { type: 'brideOffer', notice: brideN};
 if (S.pendingQuiz) return { type: 'quiz', quiz: S.pendingQuiz};
 var manN = findNotice(function (n) { return n.kind === 'mandatory';});
 if (manN || S.pendingMandatory) return { type: 'mandatory', notice: manN};
-var mexN = findNotice(function (n) { return n.kind === 'mexicoChoice';});
-if (mexN || S.mexicoChoicePending) return { type: 'mexico', notice: mexN};
 var mtN = findNotice(function (n) { return n.mustTransfer;});
 if (mtN || S.mustTransfer) return { type: 'mustTransfer', notice: mtN};
 var monN = null;
@@ -471,10 +458,15 @@ btns = '<button class="primary" onclick="PWUI.popupOk()">わかった</button>';
 title = esc((pop.notice && pop.notice.title) || '分裂');
 text = esc((pop.notice && pop.notice.text) || '団体に分裂の動きがある。残って再建を背負うか、離れて新天地を目指すか。');
 btns = '<button class="primary" onclick="PWUI.split(false)">団体に残る</button><button onclick="PWUI.split(true)">離れて新天地へ</button>';
-} else if (pop.type === 'nomination') {
-title = esc((pop.notice && pop.notice.title) || '象徴からの指名');
-text = esc((pop.notice && pop.notice.text) || '「プロレスは最強だ。真日本こそ最強だ」――象徴の思想のもと、異種格闘技戦への出場者に、お前の名前が挙がった。受けるか、断るか。');
-btns = '<button class="primary" onclick="PWUI.act({type:\'vtAccept\'})">指名を受ける</button><button class="ghost" onclick="PWUI.refuseNom()">断る</button>';
+} else if (pop.type === 'uwfSplit') {
+title = 'UWF解散――誰について行くか';
+text = esc((pop.notice && pop.notice.text) || 'UWFが解散した。まだ練習生のお前も、行き先を選ばなければならない。') +
+'\n\n前田月明は言った。「世界最強は、リングズが決める。世界と戦いたい者は、ついて来い」' +
+'\n高田延彦は言った。「プロレスこそ最強だ。その看板は、俺たちが引き継ぐ」――一期上の田村潔史は、高田について行くという。' +
+'\n藤腹喜明は言った。「関節は嘘をつかん。小さい組だが、技術で生きていく」';
+btns = '<button class="primary" onclick="PWUI.uwfSplit(\'rings\')">前田月明についていく（リングズ）</button>' +
+'<button onclick="PWUI.uwfSplit(\'ufw\')">高田延彦についていく（UFWインターナショナル）</button>' +
+'<button onclick="PWUI.uwfSplit(\'fujihara\')">藤腹喜明についていく（藤腹組）</button>';
 } else if (pop.type === 'mandatory') {
 var isDef = S.pendingMandatory && S.pendingMandatory.kind === 'defense';
 title = esc((pop.notice && pop.notice.title) || (isDef? '王座防衛戦――挑戦者の指名': '全面対抗戦――代表に選ばれた'));
@@ -489,11 +481,6 @@ var qz2 = pop.quiz, qq = (window.PW_QUIZ || [])[qz2.step];
 title = '自分への問いかけ（' + (qz2.step + 1) + '／' + (window.PW_QUIZ || []).length + '）';
 text = (qz2.step === 0? 'デビューから3年が経った。若手の時間は、終わりつつある。――自分は、どういうレスラーになりたいのか。\n': '') + (qq? qq.q: '');
 btns = qq? qq.choices.map(function (c, i) { return '<button class="' + (i === 0? 'primary': '') + '" onclick="PWUI.quizChoice(' + i + ')">' + esc(c.label) + '</button>';}).join(''): '';
-} else if (pop.type === 'mexico') {
-title = esc((pop.notice && pop.notice.title) || 'メキシコでの半年が過ぎた');
-text = esc((pop.notice && pop.notice.text) || 'アレナで名前を覚えられ始めた。メキシコに残るか、日本へ逆輸入されるか。進路を選ぶ時が来た。');
-btns = '<button class="primary" onclick="PWUI.mexicoChoice(\'stay\')">メキシコに残る</button>' +
-['shinnihon', 'zennihon', 'ufw', 'rings'].map(function (pid) { return '<button onclick="PWUI.mexicoChoice(\'' + pid + '\')">' + esc(PW_PROMOTIONS[pid].name) + 'へ逆輸入</button>';}).join('');
 } else if (pop.type === 'mustTransfer') {
 title = esc((pop.notice && pop.notice.title) || '所属がなくなった');
 text = esc((pop.notice && pop.notice.text) || '所属団体が活動を終えた。次の所属先を選ばなければならない。');
@@ -627,10 +614,8 @@ save(); render();
 acceptScout: function () { processResult(PWEngine.acceptScout(S));},
 declineScout: function () { S.scout = null; save(); render();},
 tryTest: function (pid) { ui.statChanges = {}; ui.lastDateLabel = PWEngine.dateStr(S.date); processResult(PWEngine.attemptTest(S, pid));},
-mexico: function () { ui.statChanges = {}; processResult(PWEngine.takeMexicoRoute(S));},
-mexicoChoice: function (c) { ui.statChanges = {}; processResult(PWEngine.mexicoChoice(S, c));},
+uwfSplit: function (dest) { ui.statChanges = {}; processResult(PWEngine.chooseUwfSplit(S, dest));},
 split: function (leave) { ui.statChanges = {}; processResult(PWEngine.handleSplit(S, leave));},
-refuseNom: function () { ui.statChanges = {}; processResult(PWEngine.refuseNomination(S));},
 brideDecline: function () { ui.statChanges = {}; processResult(PWEngine.declineBride(S));},
 quizChoice: function (i) {
 var before = snapStats();
@@ -685,12 +670,12 @@ ui.lastDateLabel = PWEngine.dateStr(S.date);
 var manKind = (a.type === 'mandatory' && S.pendingMandatory)? S.pendingMandatory.kind: null; // doAction で消える前に必須試合の種別を控える
 var r = PWEngine.doAction(S, a);
 ui.statChanges = diffStats(before);
-if (a.type === 'vt' || a.type === 'vtAccept' || a.type === 'bride') ui.sceneOverride = artp('vt');
+if (a.type === 'vt' || a.type === 'bride') ui.sceneOverride = artp('vt');
 if (a.type === 'title' || a.type === 'mandatory') ui.sceneOverride = artp('dome');
 if (r.lines && r.lines.some(function (l) { return l.indexOf('獲得した') >= 0;})) ui.sceneOverride = artp('belt');
 if (r.beats && r.beats.length) {
 ui._matchBeats = r.beats;
-ui._matchTitle = a.type === 'title'? '王座戦': a.type === 'mandatory'? (manKind === 'defense'? '王座防衛戦': '全面対抗戦・代表戦'): a.type === 'bride'? 'ブライド参戦': (a.type === 'vt' || a.type === 'vtAccept')? '異種格闘技戦': '試合';
+ui._matchTitle = a.type === 'title'? '王座戦': a.type === 'mandatory'? (manKind === 'defense'? '王座防衛戦': '全面対抗戦・代表戦'): a.type === 'bride'? 'ブライド参戦': a.type === 'vt'? '異種格闘技戦': '試合';
 }
 processResult(r);
 },
