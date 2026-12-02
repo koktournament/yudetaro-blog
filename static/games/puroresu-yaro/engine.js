@@ -187,6 +187,7 @@ stats: stats, potential: potential, fans: 0, peakFans: 0,
 wins: 0, losses: 0, draws: 0, matches: 0,
 titlesWon: 0, titleDefenses: 0, isChampion: false,
 vtWins: 0, vtLosses: 0, injuryCount: 0, injury: 0, // injury: 残り旬
+lastInjurySceneAbs: -99, // 大怪我シーンのクールダウン管理（節目シーン集）
 promMonths: {}, lastMatchAbs: -99, lastTitleAbs: -99, lastTransferAbs: -99, lastVtAbs: -99,
 fatigueUntilAbs: -1, // 疲労で練習できない最終月（abs）。-1は疲労なし
 growthFrac: {}, // 天井超過分の半減成長の端数蓄積（能力key→0以上1未満）
@@ -194,6 +195,7 @@ hpNow: stats.hp // 行動力としての現在HP（上限＝能力値HP）
 },
 promotionId: null, scout: null, failedTests: {}, mexicoOffered: false,
 firedSpot: {}, pendingSpot: null, // 団体独自スポットイベントの発生管理（v1.4）
+firedScenes: {}, pendingScene: null, sceneQueue: [], // 節目シーン集の発生管理（1回きり管理・表示待ち・キュー）
 policies: {}, // 団体方針フラグ（団体ID→方針ID）。グレイシーショック後の対応シーンで立ち、所属中のみ効く
 npcMoves: {}, // NPC選手の所属上書き（名前→団体ID）。時代イベントの移籍を実体化する
 npcRetired: {}, // NPC選手の引退・死去（名前→true）。時代イベントの retires/returns を実体化する
@@ -239,6 +241,7 @@ st.rookieStartAbs = absOf(st.date.y, st.date.m);
 st.mustTransfer = false;
 var p = PROMOS[pid];
 pushHistory(st, p.name + 'に入門（' + via + '）。新弟子生活が始まる。');
+fireScene(st, null, 'join', { once: 'join', ctx: { org: pid } }); // 節目シーン：入門の日
 return { lines: [p.name + 'への入門が決まった。ここからは全員が同じ新弟子。過去の実績は、もう通用しない。']};
 }
 function attemptTest(st, pid) {
@@ -270,6 +273,7 @@ st.promotionId = 'clml';
 st.mexicoStartAbs = absOf(st.date.y, st.date.m);
 st.player.promMonths.clml = 0;
 pushHistory(st, '国内の門が閉ざされ、メキシコへ渡った。CLMLでデビューを目指す。');
+fireScene(st, null, 'join', { once: 'join', ctx: { org: 'clml' } }); // 節目シーン：入門の日（CLMLの会長）
 return { lines: ['メキシコへ渡った。言葉も流儀も違う場所で、覆面の世界の門を叩く。ここでデビューして、名を上げて帰る――逆輸入の道だ。']};
 }
 function mexicoChoice(st, choice) {
@@ -338,6 +342,8 @@ s.pow = Math.max(10, s.pow - d); s.spd = Math.max(10, s.spd - d); s.sta = Math.m
 out.notices.push({ kind: 'age', title: '衰え', text: age + '歳。体のキレが、少しずつ落ちていくのを感じる。'});
 }
 }
+// デビュー前夜シーン（デビューする月の直前に、先輩の一言）
+if (st.phase === 'rookie' && abs - st.rookieStartAbs === 9) fireScene(st, out, 'debut_eve', { once: 'debut_eve' });
 // 新弟子期間の終了 → デビュー
 if (st.phase === 'rookie' && abs - st.rookieStartAbs >= 10) doDebut(st, out);
 // メキシコ修行の終了 → 進路選択
@@ -351,7 +357,10 @@ maybeNomination(st, out, abs);
 if (abs > absOf(g.PW_END.y, g.PW_END.m) && st.phase!== 'retirement' && st.phase!== 'finished') {
 st.phase = 'retirement';
 out.notices.push({ kind: 'retire', title: '20年の区切り', text: '現役20年。区切りの時が来た。引退試合のリングが待っている。'});
+fireScene(st, out, 'retire', { once: 'retire' }); // 節目シーン：引退を伝えるとき
 }
+// 節目シーンのキューを流す（ポップアップ枠が空いていれば）
+drainSceneQueue(st, out);
 }
 function playerAge(st) {
 return 18 + Math.floor((absOf(st.date.y, st.date.m) - absOf(g.PW_START.y, g.PW_START.m)) / 12);
@@ -520,6 +529,15 @@ st.player.fans = Math.max(0, st.player.fans + delta);
 st.player.peakFans = Math.max(st.player.peakFans, st.player.fans);
 // 怪我
 var inj = rollInjury(st, opp, kind, promo);
+// 節目シーン：全治3ヶ月以上の大怪我で、見舞いの場面（クールダウン12ヶ月。引退試合は除く）
+if (inj >= 3 && kind!== 'retirement') {
+var lastIS = st.player.lastInjurySceneAbs == null? -99: st.player.lastInjurySceneAbs;
+var nowAbsI = absOf(st.date.y, st.date.m);
+if (nowAbsI - lastIS >= 12) {
+st.player.lastInjurySceneAbs = nowAbsI;
+fireScene(st, null, 'injury', { ctx: { months: inj } });
+}
+}
 // v1.4：プロレス脳は試合を重ねると伸びる（天井突破は試合のみ。引退試合は対象外）
 var brainGain = kind === 'retirement'? 0: growBrainByMatch(st);
 var beats = matchBeats(st, opp, kind, win, draw, quality, opts);
@@ -1139,8 +1157,9 @@ if (r.style && PROMOS[st.promotionId] && PROMOS[st.promotionId].style!== r.style
 if (e.star && isRetired(st, e.star)) return false; // 主役の選手が引退・死去した後は発生しない
 return true;
 }
-function senpaiName(st) {
-var roster = rosterOf(st, st.promotionId);
+function senpaiName(st) { return senpaiNameOf(st, st.promotionId);}
+function senpaiNameOf(st, pid) {
+var roster = rosterOf(st, pid || st.promotionId);
 if (!roster.length) return '先輩';
 return pick(roster).name;
 }
@@ -1305,6 +1324,125 @@ if (res.notes.length) lines.push('（' + res.notes.join('、') + '）');
 pushHistory(st, '【' + ev.title + '】' + c.label + 'を選んだ。');
 return { lines: lines};
 }
+
+// ---------- 節目シーン集 ----------
+// キャリアの節目（入門・デビュー前夜・初挑戦・初戴冠・大怪我・移籍・引退表明）に、
+// 所属団体の長や先輩が喋る場面を挟む。定義は events.js の PW_SCENES。
+// 選択肢つきシーンは st.pendingScene に積んでポップアップで出す（spotChoice と同方式）。
+// 表示枠が埋まっている場合は st.sceneQueue に貯め、月送りや選択解決の後に流す。
+function scenesData() { return g.PW_SCENES || [];}
+function sceneDef(id) { var d = null; scenesData().forEach(function (e) { if (e.id === id) d = e;}); return d;}
+function ensureSceneState(st) {
+if (!st.firedScenes) st.firedScenes = {};
+if (st.pendingScene === undefined) st.pendingScene = null;
+if (!st.sceneQueue) st.sceneQueue = [];
+}
+// 団体の長。実名の長が引退・死去した後は、所属ロスターのエース格が長役を引き継ぐ
+// （例：1999年1月に馬場が死去した後の善日本では、三沢光明が言葉を語る）。
+function leaderName(st, pid) {
+pid = pid || st.promotionId;
+var name = (g.PW_LEADERS || {})[pid];
+if (!name) return '団体の長';
+if (isRetired(st, name)) {
+var roster = rosterOf(st, pid);
+if (roster.length) { var ace = roster.filter(function (w) { return w.ace;}); return (ace[0] || roster[0]).name;}
+return '先輩たち';
+}
+return name;
+}
+function fillSceneText(st, def, ctx, raw) {
+ctx = ctx || {};
+var pid = ctx.org || st.promotionId;
+var t = String(raw || '');
+t = t.split('{leaderLine}').join((def.leaderLines && def.leaderLines[pid]) || def.leaderLineDefault || '');
+t = t.split('{leader}').join(leaderName(st, pid));
+t = t.split('{senpai}').join(senpaiNameOf(st, pid));
+t = t.split('{promo}').join(pid && PROMOS[pid]? PROMOS[pid].name: '');
+t = t.split('{months}').join(ctx.months != null? String(ctx.months): '');
+return t;
+}
+function buildSceneText(st, def, ctx) {
+return fillSceneText(st, def, ctx, (ctx && ctx.mandatory && def.textForced)? def.textForced: def.text);
+}
+// シーンを1件表示する。表示できたら true（ポップアップ枠が埋まっていれば false）
+function deliverScene(st, out, entry) {
+var def = sceneDef(entry.id);
+if (!def) return true;
+var text = buildSceneText(st, def, entry.ctx);
+if (def.choices || !out) {
+// 選択肢つき、または通知の受け皿がない場合はポップアップ（pendingScene）で出す
+if (st.pendingScene) return false;
+st.pendingScene = { id: def.id, title: def.title, text: text, ctx: entry.ctx || null };
+if (out) out.notices.push({ kind: 'sceneChoice', title: def.title, text: text,
+choices: def.choices? def.choices.map(function (c) { return c.label;}): [] });
+return true;
+}
+var res = applyMonthlyFx(st, def.fx);
+var body = text;
+if (res.notes.length) body += '\n（' + res.notes.join('、') + '）';
+out.notices.push({ kind: 'scene', title: def.title, text: body });
+pushHistory(st, '【' + def.title + '】');
+return true;
+}
+// 節目シーンの発火。opts.once は1回きり管理のキー（st.firedScenes）、opts.ctx は文面差し替え用の文脈
+function fireScene(st, out, id, opts) {
+opts = opts || {};
+ensureSceneState(st);
+if (opts.once) {
+if (st.firedScenes[opts.once]) return;
+st.firedScenes[opts.once] = true;
+}
+var entry = { id: id, ctx: opts.ctx || null };
+if (!deliverScene(st, out, entry)) st.sceneQueue.push(entry);
+}
+function drainSceneQueue(st, out) {
+ensureSceneState(st);
+while (st.sceneQueue.length) {
+var entry = st.sceneQueue[0];
+if (!deliverScene(st, out, entry)) break;
+st.sceneQueue.shift();
+}
+}
+function resolveSceneChoice(st, idx) {
+ensureSceneState(st);
+var pend = st.pendingScene;
+if (!pend) return { lines: []};
+st.pendingScene = null;
+var def = sceneDef(pend.id);
+if (!def) return { lines: []};
+var lines = [];
+if (def.choices && def.choices[idx]) {
+var c = def.choices[idx];
+var res = applyMonthlyFx(st, c.fx);
+lines = [fillSceneText(st, def, pend.ctx, c.text)];
+if (res.notes.length) lines.push('（' + res.notes.join('、') + '）');
+pushHistory(st, '【' + def.title + '】' + c.label + 'を選んだ。');
+} else if (def.fx) {
+var res2 = applyMonthlyFx(st, def.fx);
+if (res2.notes.length) lines.push('（' + res2.notes.join('、') + '）');
+pushHistory(st, '【' + def.title + '】');
+}
+// キューに残っているシーンを続けて流す（選択肢なしは lines に、選択肢ありは次のポップアップに）
+var guard = 0;
+while (st.sceneQueue.length && guard++ < 8) {
+var entry = st.sceneQueue[0];
+var nd = sceneDef(entry.id);
+if (!nd) { st.sceneQueue.shift(); continue;}
+if (nd.choices) {
+if (st.pendingScene) break;
+st.sceneQueue.shift();
+st.pendingScene = { id: nd.id, title: nd.title, text: buildSceneText(st, nd, entry.ctx), ctx: entry.ctx || null };
+break;
+}
+st.sceneQueue.shift();
+var nres = applyMonthlyFx(st, nd.fx);
+var nbody = buildSceneText(st, nd, entry.ctx);
+if (nres.notes.length) nbody += '\n（' + nres.notes.join('、') + '）';
+lines.push('【' + nd.title + '】', nbody);
+pushHistory(st, '【' + nd.title + '】');
+}
+return { lines: lines};
+}
 // 潜在能力のヒント（数値は出さず、方向だけを文章化する）
 var PW_POTENTIAL_PHRASES = {
 hp: '体そのものが頑丈そうだ', sta: 'スタミナには底力がありそうだ', dur: '打たれ強さは本物になりそうだ',
@@ -1442,7 +1580,10 @@ champ = vroster.filter(function (w) { return w.ace; })[0] || (vroster.length? we
 if (!champ) { out.lines = ['王座は空位だが、決定戦の相手もいない。']; break;}
 champName = champ.name;
 }
+// 節目シーン：王座への初挑戦の前に、長の言葉（挑戦したことがない場合だけ＝旧セーブでも遡らない）
+if (st.player.titlesWon === 0 && st.player.lastTitleAbs <= -99) fireScene(st, out, 'title_first', { once: 'title_first' });
 st.player.lastTitleAbs = abs;
+var winsBefore = st.player.titlesWon;
 var r2 = resolveMatch(st, champ, 'title');
 out.lines = r2.lines; out.beats = r2.beats; out.skeleton = r2.skeleton;
 if (vacant) out.lines.splice(1, 0, '（空位の' + promo.title + '王座決定戦）');
@@ -1456,6 +1597,8 @@ pushHistory(st, promo.title + 'を獲得。' + champName + 'を破って頂点�
 if (vacant) { st.champions[st.promotionId] = champName; out.lines.push('王座決定戦は' + champName + 'が制し、新王者になった。');}
 pushHistory(st, promo.title + 'に挑戦し、' + champName + 'に敗れた。');
 }
+// 節目シーン：王座を初めて獲った夜
+if (r2.win && winsBefore === 0) fireScene(st, out, 'title_win', { once: 'title_win' });
 consume(); break;
 }
 case 'feudStart': {
@@ -1522,6 +1665,7 @@ out.lines = ['実績（人気）が足りない。' + dest.name + 'への移籍�
 if (!waived && abs - st.player.lastTransferAbs < 3) { out.lines = ['移籍の間隔が近すぎる。']; break;}
 if (st.player.isChampion) { vacateTitle(st); out.lines.push('王座を返上した。');}
 var from = PROMOS[st.promotionId];
+var fromId = st.promotionId;
 st.promotionId = action.to;
 st.player.lastTransferAbs = abs;
 if (!waived) { // 自発的移籍はファンの恨みを買う（必須移籍は減らない）
@@ -1532,13 +1676,17 @@ if (st.player.fans < fansBefore) out.lines.push('移籍への反発で、ファ�
 st.mustTransfer = false;
 out.lines.push((from? from.name + 'を離れ、': '') + dest.name + 'へ移籍した。新しい空気、新しい評価軸が待っている。');
 pushHistory(st, dest.name + 'へ移籍。');
+// 節目シーン：送り出す側（移籍元の長）との場面。自発的移籍と必須移籍で文面を変える
+fireScene(st, out, 'transfer', { ctx: { org: fromId, mandatory: waived } });
 consume(); break;
 }
 case 'retire': {
+if (st.phase === 'retirement' || st.phase === 'finished') { out.lines = ['既に引退を表明している。']; break;}
 if (abs < absOf(g.PW_RETIRE_CHOICE_FROM.y, g.PW_RETIRE_CHOICE_FROM.m)) { out.lines = ['まだ引退は早い。']; break;}
 st.phase = 'retirement';
 out.lines = ['引退を決めた。最後の試合――引退試合が組まれる。'];
 out.notices.push({ kind: 'retire', title: '引退表明', text: '引退を表明した。引退試合のリングが待っている。'});
+fireScene(st, out, 'retire', { once: 'retire' }); // 節目シーン：引退を伝えるとき
 consume(); break;
 }
 default:
@@ -1625,6 +1773,7 @@ createPlayer: createPlayer, testInfo: testInfo, attemptTest: attemptTest,
 acceptScout: acceptScout, takeMexicoRoute: takeMexicoRoute, mexicoChoice: mexicoChoice,
 doAction: doAction, handleSplit: handleSplit, refuseNomination: refuseNomination,
 resolveMonthlyChoice: resolveMonthlyChoice, resolveSpotChoice: resolveSpotChoice,
+resolveSceneChoice: resolveSceneChoice, leaderName: leaderName,
 potentialHints: potentialHints, isFatigued: isFatigued,
 hpNow: hpNow, hpMax: hpMax, transferFanAfter: transferFanAfter, transferLossRate: transferLossRate,
 doRetirementMatch: doRetirementMatch, pickAfterlife: pickAfterlife,

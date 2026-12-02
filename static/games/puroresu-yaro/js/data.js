@@ -102,6 +102,14 @@ var PW_RIVALS = {
   fwm: 'michinoku', michinoku: 'fwm'
 };
 
+// 団体の長（節目シーンで方針や言葉を語る人物）。グレイシーショック後の対応シーンの長役と同一人物。
+// 実名の長が引退・死去した後は、engine.js の leaderName が所属ロスターのエース格に差し替える。
+var PW_LEADERS = {
+  shinnihon: '象徴', zennihon: 'ジャイアンツ馬場', ufw: '高田伸彦', rings: '前田月明',
+  pancrase: '船木政勝', fujihara: '組長', fwm: '大仁田篤', wra: '天竜源一郎',
+  michinoku: 'ザ・グレート・サースケ', wfw: 'オーナー', clml: '会長'
+};
+
 // 学生時代（選択で初期ステが決まる）
 var PW_BACKGROUNDS = {
   furyou: {

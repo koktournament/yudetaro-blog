@@ -118,7 +118,7 @@ return '<div class="kv">' +
 
 // ---------- 通知（情報系は場面の下にカード、判断系はポップアップへ） ----------
 function isDecision(n) {
-return!!(n.splitChoice || n.kind === 'nomination' || n.kind === 'mandatory' || n.kind === 'mexicoChoice' || n.kind === 'monthlyChoice' || n.kind === 'spotChoice' || n.mustTransfer);
+return!!(n.splitChoice || n.kind === 'nomination' || n.kind === 'mandatory' || n.kind === 'mexicoChoice' || n.kind === 'monthlyChoice' || n.kind === 'spotChoice' || n.kind === 'sceneChoice' || n.mustTransfer);
 }
 function noticeCardHTML(n) {
 return '<div class="notice' + (n.kind === 'world'? ' world': '') + (n.kind === 'debut'? ' debut': '') + '"><div class="n-title">' + esc(n.title || 'ニュース') + '</div>' + esc(n.text || '') + '</div>';
@@ -392,6 +392,12 @@ var sev = null;
 if (sev && sev.choices) return { type: 'spot', ev: sev};
 return { type: 'spotRaw'};
 }
+if (S.pendingScene) {
+var cev = null;
+(window.PW_SCENES || []).forEach(function (e) { if (e.id === S.pendingScene.id) cev = e;});
+if (cev && cev.choices) return { type: 'scene', ev: cev};
+return { type: 'sceneRaw'};
+}
 var splitN = findNotice(function (n) { return n.splitChoice;});
 if (splitN || S.pendingSplit) return { type: 'split', notice: splitN};
 var nomN = findNotice(function (n) { return n.kind === 'nomination';});
@@ -425,6 +431,14 @@ btns = pop.ev.choices.map(function (c, i) { return '<button class="' + (i === 0?
 title = esc(S.pendingSpot.title || '');
 text = esc(S.pendingSpot.text || '');
 btns = '<button class="primary" onclick="PWUI.spotChoice(0)">進む</button>';
+} else if (pop.type === 'scene') {
+title = esc(pop.ev.title);
+text = esc(S.pendingScene.text || pop.ev.text);
+btns = pop.ev.choices.map(function (c, i) { return '<button class="' + (i === 0? 'primary': '') + '" onclick="PWUI.sceneChoice(' + i + ')">' + esc(c.label) + '</button>';}).join('');
+} else if (pop.type === 'sceneRaw') {
+title = esc(S.pendingScene.title || '');
+text = esc(S.pendingScene.text || '');
+btns = '<button class="primary" onclick="PWUI.sceneChoice(0)">進む</button>';
 } else if (pop.type === 'monthlyInfo') {
 title = esc(pop.notice.title || '月末');
 text = esc(pop.notice.text || '');
@@ -542,6 +556,10 @@ if (S.pendingSpot === undefined) S.pendingSpot = null;
 if (S.pendingMandatory === undefined) S.pendingMandatory = null; // 対抗戦の必須試合キュー
 if (!S.recentBeats) S.recentBeats = []; // 実況の重複回避用
 if (S.policies === undefined) S.policies = {}; // 団体方針フラグ（グレイシーショック後の対応）
+if (S.firedScenes === undefined) S.firedScenes = {}; // 節目シーン集（1回きり管理）
+if (S.pendingScene === undefined) S.pendingScene = null; // 節目シーンのポップアップ
+if (!S.sceneQueue) S.sceneQueue = []; // 節目シーンの表示待ちキュー
+if (S.player.lastInjurySceneAbs == null) S.player.lastInjurySceneAbs = -99; // 大怪我シーンのクールダウン
 }
 ui.screen = 'game'; resetUiForGame(); render();
 },
@@ -573,6 +591,12 @@ processResult(r);
 spotChoice: function (i) {
 var before = snapStats();
 var r = PWEngine.resolveSpotChoice(S, i);
+ui.statChanges = diffStats(before);
+processResult(r);
+},
+sceneChoice: function (i) {
+var before = snapStats();
+var r = PWEngine.resolveSceneChoice(S, i);
 ui.statChanges = diffStats(before);
 processResult(r);
 },
