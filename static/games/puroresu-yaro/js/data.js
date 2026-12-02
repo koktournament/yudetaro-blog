@@ -89,21 +89,21 @@ var PW_LEADERS = {
 var PW_BACKGROUNDS = {
   furyou: {
     name: '不良だった', icon: '🚬',
-    base: { hp: 56, sta: 48, dur: 52, pow: 50, spd: 42, stand: 44, throw: 28, ground: 26, cha: 44, brain: 28 },
+    base: { hp: 48, sta: 41, dur: 48, pow: 50, spd: 42, stand: 44, throw: 28, ground: 26, cha: 44, brain: 28 },
     achCap: 4,
     achLabels: ['パシリだった', '喧嘩はそこそこ名が知れた', '地元では名の知れた喧嘩屋', '地域の強豪を倒した男', '地元最強の喧嘩屋'],
     achStats: { pow: 3, dur: 3, cha: 2 },
     scoutFit: ['uwf'],
-    desc: '喧嘩と度胸で生きてきた。パワーと耐久は本物だが、技術はこれから。'
+    desc: '喧嘩と度胸で生きてきた。パワーと瞬発力は本物だが、鍛えた体ではないからスタミナと丈夫さは人並み以下。技術もこれから。'
   },
   wrestling: {
     name: 'レスリング部だった', icon: '🤼',
-    base: { hp: 55, sta: 50, dur: 44, pow: 44, spd: 40, stand: 28, throw: 52, ground: 52, cha: 30, brain: 28 },
+    base: { hp: 57, sta: 55, dur: 50, pow: 44, spd: 40, stand: 28, throw: 52, ground: 52, cha: 30, brain: 28 },
     achCap: 4,
     achLabels: ['弱小高校の補欠', '県大会出場', '県大会優勝', '全国大会出場', '全国大会優勝'],
     achStats: { throw: 4, ground: 4 },
     scoutFit: ['uwf'],
-    desc: '投げと寝技の基礎は叩き込まれている。Uの道場が目をつけるタイプでもある。'
+    desc: '投げと寝技の基礎は叩き込まれている。走り込みと補強で作った基礎体力も本物で、Uの道場が目をつけるタイプ。'
   },
   karate: {
     name: '空手をやってた', icon: '🥋',
