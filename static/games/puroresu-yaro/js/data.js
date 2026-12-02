@@ -15,7 +15,7 @@ var PW_PROMOTIONS = {
   uwf: {
     name: '新生UWF', short: 'UWF', style: 'ukei', tier: 2, region: 'domestic', playable: true,
     axisWin: 0.8, title: 'UWFヘビー級王座', color: '#5d6d7e',
-    test: { stats: ['ground', 'stand', 'sta'], threshold: 132, heightMin: 0 },
+    test: { stats: ['hp', 'sta', 'dur', 'pow', 'spd'], threshold: 242, heightMin: 0 },
     titleGate: 1400, transferGate: 700,
     desc: '「プロレスこそ最強」を掲げた、Uの源流。1990年、その熱気は最高潮にある。だが、終わりの足音も近づいている。'
   },
@@ -23,7 +23,7 @@ var PW_PROMOTIONS = {
     name: 'UFWインターナショナル', short: 'UFW', style: 'ukei', tier: 2, region: 'domestic', playable: true,
     founded: { y: 1991, m: 5 },
     axisWin: 0.8, title: 'UFWヘビー級王座', color: '#7d3c98',
-    test: { stats: ['ground', 'stand', 'sta'], threshold: 132, heightMin: 0 },
+    test: { stats: ['hp', 'sta', 'dur', 'pow', 'spd'], threshold: 242, heightMin: 0 },
     titleGate: 1400, transferGate: 700,
     desc: 'U系の本流。「プロレスこそ最強」を掲げる。勝敗の比重が異常に高い団体。'
   },
@@ -31,7 +31,7 @@ var PW_PROMOTIONS = {
     name: 'リングズ', short: 'リングズ', style: 'ukei', tier: 2, region: 'domestic', playable: true,
     founded: { y: 1991, m: 5 },
     axisWin: 0.8, title: '無差別級王座', color: '#616a6b',
-    test: { stats: ['ground', 'stand', 'sta'], threshold: 132, heightMin: 0 },
+    test: { stats: ['hp', 'sta', 'dur', 'pow', 'spd'], threshold: 242, heightMin: 0 },
     titleGate: 1400, transferGate: 700,
     desc: '前田月明が「世界最強はリングズが決める」と掲げる、世界ネットワークの団体。'
   },
@@ -39,7 +39,7 @@ var PW_PROMOTIONS = {
     name: 'バンクラス', short: 'バンクラス', style: 'ukei', tier: 2, region: 'domestic', playable: true,
     founded: { y: 1993, m: 9 },
     axisWin: 0.8, title: 'キング・オブ・バンクラス', color: '#b7950b',
-    test: { stats: ['ground', 'stand', 'sta'], threshold: 132, heightMin: 0 },
+    test: { stats: ['hp', 'sta', 'dur', 'pow', 'spd'], threshold: 242, heightMin: 0 },
     titleGate: 1400, transferGate: 700,
     desc: '完全実力主義の道場型団体。創業者でも実力で倒せば王座が届く。'
   },
@@ -47,7 +47,7 @@ var PW_PROMOTIONS = {
     name: '藤腹組', short: '藤腹組', style: 'ukei', tier: 1, region: 'domestic', playable: true,
     founded: { y: 1991, m: 2 },
     axisWin: 0.8, title: '藤腹杯王座', color: '#6e5100',
-    test: { stats: ['ground', 'stand', 'sta'], threshold: 118, heightMin: 0 },
+    test: { stats: ['hp', 'sta', 'dur', 'pow', 'spd'], threshold: 230, heightMin: 0 },
     titleGate: 700, transferGate: 0,
     desc: 'U系最小・最古参。「関節技の鬼」藤腹喜明を組長に戴く少数精鋭。'
   },

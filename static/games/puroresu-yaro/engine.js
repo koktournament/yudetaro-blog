@@ -330,7 +330,7 @@ var bonus = 0;
 if (st.player.achGrade >= 3) bonus += 8;
 if (st.player.height >= 183) bonus += 6;
 var heightBlock = p.test.heightMin > 0 && st.player.height < p.test.heightMin;
-return { pid: pid, sum: sum, bonus: bonus, total: sum + bonus, threshold: p.test.threshold, heightBlock: heightBlock, pass:!heightBlock && (sum + bonus) >= p.test.threshold};
+return { pid: pid, stats: p.test.stats, sum: sum, bonus: bonus, total: sum + bonus, threshold: p.test.threshold, heightBlock: heightBlock, pass:!heightBlock && (sum + bonus) >= p.test.threshold};
 }
 function joinPromotion(st, pid, via) {
 st.promotionId = pid;

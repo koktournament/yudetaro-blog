@@ -250,6 +250,7 @@ if (!info) h += '<p>この団体は入門先に選べない。</p>';
 else if (info.noTest) h += '<p><span class="pass">テストなし（受け皿）</span>。そのまま入門できる。</p>';
 else {
 h += '<p>見られる能力：' + pr.test.stats.map(function (s) { return PW_STAT_NAMES[s] + '（現在 ' + S.player.stats[s] + '）';}).join('、') + '</p>' +
+'<p class="dim">入門テストで見られるのは基礎体力だけ。寝技・立ち技・投げ技などの技術は、入門してから教わる。</p>' +
 '<p>合計 <b>' + info.total + '</b> ／ 合格ライン <b>' + info.threshold + '</b>' +
 (pr.test.heightMin? ' ／ 身長 ' + pr.test.heightMin + 'cm以上が必要（現在 ' + S.player.height + 'cm）': '') + '</p>';
 if (info.heightBlock) h += '<p><span class="fail">身長が足りないため、今は入門できない。</span></p>';
