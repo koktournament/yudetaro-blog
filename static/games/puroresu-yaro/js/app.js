@@ -403,7 +403,7 @@ return null;
 if (S.phase === 'finished' || ui.panel!== 'main') return null;
 if (S.pendingMonthly) {
 var ev = null;
-(window.PW_MONTHLY_EVENTS || []).forEach(function (e) { if (e.id === S.pendingMonthly.id) ev = e;});
+(window.PW_MONTHLY_EVENTS || []).concat(window.PW_CHAMP_EVENTS || []).forEach(function (e) { if (e.id === S.pendingMonthly.id) ev = e;});
 if (ev && ev.choices) return { type: 'monthly', ev: ev};
 return { type: 'monthlyRaw'};
 }
@@ -476,9 +476,10 @@ title = esc((pop.notice && pop.notice.title) || '象徴からの指名');
 text = esc((pop.notice && pop.notice.text) || '「プロレスは最強だ。真日本こそ最強だ」――象徴の思想のもと、異種格闘技戦への出場者に、お前の名前が挙がった。受けるか、断るか。');
 btns = '<button class="primary" onclick="PWUI.act({type:\'vtAccept\'})">指名を受ける</button><button class="ghost" onclick="PWUI.refuseNom()">断る</button>';
 } else if (pop.type === 'mandatory') {
-title = esc((pop.notice && pop.notice.title) || '全面対抗戦――代表に選ばれた');
-text = esc((pop.notice && pop.notice.text) || '団体の代表に選ばれた。団体の看板を背負う一戦だ。この指名に、断るという選択肢はない。');
-btns = '<button class="primary" onclick="PWUI.act({type:\'mandatory\'})">代表戦に出場する</button>';
+var isDef = S.pendingMandatory && S.pendingMandatory.kind === 'defense';
+title = esc((pop.notice && pop.notice.title) || (isDef? '王座防衛戦――挑戦者の指名': '全面対抗戦――代表に選ばれた'));
+text = esc((pop.notice && pop.notice.text) || (isDef? '団体から防衛戦の指名が届いた。王座を持つ者である以上、この指名に断る道はない。': '団体の代表に選ばれた。団体の看板を背負う一戦だ。この指名に、断るという選択肢はない。'));
+btns = '<button class="primary" onclick="PWUI.act({type:\'mandatory\'})">' + (isDef? '防衛戦に出場する': '代表戦に出場する') + '</button>';
 } else if (pop.type === 'brideOffer') {
 title = esc((pop.notice && pop.notice.title) || 'ブライドからの参戦オファー');
 text = esc((pop.notice && pop.notice.text) || '総合格闘技「ブライド」から、参戦のオファーが届いた。プロレスのリングとは違う、本物の強さだけが問われる舞台だ。このオファーは、断ることもできる。');
@@ -602,6 +603,12 @@ if (S.player.acePromo === undefined) S.player.acePromo = null; // 団体のエ�
 if (!S.player.aceBeaten) S.player.aceBeaten = {}; // 各団体のエース格を破った記録
 if (S.pendingBrideOffer === undefined) S.pendingBrideOffer = false; // ブライド参戦オファー
 if (S.pendingQuiz === undefined) S.pendingQuiz = null; // デビュー3年目の問いかけ
+if (S.player.nextDefenseAbs === undefined) S.player.nextDefenseAbs = null; // 強制防衛戦の予定（王者になった旧セーブはエンジン側で起算される）
+if (S.player.lastChallenger === undefined) S.player.lastChallenger = null; // 前回の防衛戦の挑戦者
+if (S.player.reignDefenses === undefined) S.player.reignDefenses = 0; // 現在の王座での防衛数
+if (S.player.youngRival === undefined) S.player.youngRival = null; // 王者を目標に掲げる若手
+if (S.player.youngChallenged === undefined) S.player.youngChallenged = false;
+if (S.player.retiredAsChamp === undefined) S.player.retiredAsChamp = false; // 王者のまま引退したか
 }
 ui.screen = 'game'; resetUiForGame(); render();
 },
@@ -675,6 +682,7 @@ render();
 act: function (a) {
 var before = snapStats();
 ui.lastDateLabel = PWEngine.dateStr(S.date);
+var manKind = (a.type === 'mandatory' && S.pendingMandatory)? S.pendingMandatory.kind: null; // doAction で消える前に必須試合の種別を控える
 var r = PWEngine.doAction(S, a);
 ui.statChanges = diffStats(before);
 if (a.type === 'vt' || a.type === 'vtAccept' || a.type === 'bride') ui.sceneOverride = artp('vt');
@@ -682,7 +690,7 @@ if (a.type === 'title' || a.type === 'mandatory') ui.sceneOverride = artp('dome'
 if (r.lines && r.lines.some(function (l) { return l.indexOf('獲得した') >= 0;})) ui.sceneOverride = artp('belt');
 if (r.beats && r.beats.length) {
 ui._matchBeats = r.beats;
-ui._matchTitle = a.type === 'title'? '王座戦': a.type === 'mandatory'? '全面対抗戦・代表戦': a.type === 'bride'? 'ブライド参戦': (a.type === 'vt' || a.type === 'vtAccept')? '異種格闘技戦': '試合';
+ui._matchTitle = a.type === 'title'? '王座戦': a.type === 'mandatory'? (manKind === 'defense'? '王座防衛戦': '全面対抗戦・代表戦'): a.type === 'bride'? 'ブライド参戦': (a.type === 'vt' || a.type === 'vtAccept')? '異種格闘技戦': '試合';
 }
 processResult(r);
 },

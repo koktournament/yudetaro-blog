@@ -237,6 +237,8 @@ vtWins: 0, vtLosses: 0, injuryCount: 0, injury: 0, // injury: 残り旬
 brideWins: 0, brideLosses: 0, lastBrideAbs: -99, lastBrideOfferAbs: -99, // ブライド参戦の記録と間隔
 trait: null, // デビュー3年目の問いかけで定まる形質（jissen/nekkyo/champion）
 acePromo: null, aceBeaten: {}, // 団体のエース（到達した団体ID／各団体のエース格を破った記録）
+nextDefenseAbs: null, lastChallenger: null, reignDefenses: 0, // 強制防衛戦の予定月（abs）／前回の挑戦者／現在の王座での防衛数
+youngRival: null, youngChallenged: false, retiredAsChamp: false, // 王者を目標に掲げる若手／その若手の挑戦を受けたか／王者のまま引退したか
 lastInjurySceneAbs: -99, // 大怪我シーンのクールダウン管理（節目シーン集）
 promMonths: {}, lastMatchAbs: -99, lastTitleAbs: -99, lastTransferAbs: -99, lastVtAbs: -99,
 fatigueUntilAbs: -1, // 疲労で練習できない最終月（abs）。-1は疲労なし
@@ -377,6 +379,8 @@ if (e.y === st.date.y && e.m === st.date.m) fireEvent(st, e, out);
 npcTitleChanges(st);
 // 月末ランダムイベント（所属がある場合のみ）
 rollMonthlyEvent(st, out);
+// 王者・到達者向けの月末イベント（重圧・嫉妬など。王座保持中またはエースの間だけ）
+rollChampEvent(st, out);
 // 団体独自スポットイベント／年表イベント（v1.4、月末とは別枠）
 rollSpotEvent(st, out);
 // 対抗戦（1995年10月の当事者化／汎用の代表選出。どちらも「断れない試合」キューを使う）
@@ -385,6 +389,10 @@ checkInterprom95(st, out);
 rollBrideOffer(st, out);
 checkQuiz(st, out);
 checkAce(st, out);
+// 強制防衛戦の指名／王者を目標にする若手の台頭／年末の年間表彰
+checkDefense(st, out);
+checkYoungster(st, out);
+checkAward(st, out);
 rollInterprom(st, out);
 // ファンの自然減（試合から遠ざかると忘れられる）
 if (st.phase === 'active' && abs - st.player.lastMatchAbs >= 2 && st.player.fans > 0) {
@@ -414,7 +422,8 @@ maybeNomination(st, out, abs);
 if (abs > absOf(g.PW_END.y, g.PW_END.m) && st.phase!== 'retirement' && st.phase!== 'finished') {
 st.phase = 'retirement';
 out.notices.push({ kind: 'retire', title: '20年の区切り', text: '現役20年。区切りの時が来た。引退試合のリングが待っている。'});
-fireScene(st, out, 'retire', { once: 'retire' }); // 節目シーン：引退を伝えるとき
+if (st.player.isChampion) st.player.retiredAsChamp = true; // 王者のまま引退する
+fireScene(st, out, st.player.isChampion? 'retire_champ': 'retire', { once: 'retire' }); // 節目シーン：引退を伝えるとき
 }
 // 節目シーンのキューを流す（ポップアップ枠が空いていれば）
 drainSceneQueue(st, out);
@@ -1213,7 +1222,9 @@ var rival = rivalOf(st.promotionId);
 if (!rival || st.dissolved[rival]) return;
 if (st.player.fans < 1500 || st.player.injury > 0) return;
 if (!rosterOf(st, rival).length) return;
-if (R() >= 0.07) return;
+// 王者やエースは、対抗戦の代表に選ばれやすい（団体の顔への注目）
+var ipChance = (st.player.isChampion || st.player.acePromo === st.promotionId)? 0.16: 0.07;
+if (R() >= ipChance) return;
 st.firedSpot.pw_taikou_generic = true;
 var txt = PROMOS[rival].name + 'との全面対抗戦が組まれ、' + PROMOS[st.promotionId].name + 'の代表に選ばれた。団体の看板を背負う大一番だ。この指名に、断るという選択肢はなかった。';
 queueMandatory(st, out, { kind: 'interprom', id: 'taikouGen', oppPromo: rival, fanMult: 2.2, title: '全面対抗戦・代表戦' },
@@ -1239,7 +1250,8 @@ if (abs - (st.player.lastBrideOfferAbs == null? -99: st.player.lastBrideOfferAbs
 if (abs - (st.player.lastBrideAbs == null? -99: st.player.lastBrideAbs) < 2) return; // 参戦直後は空ける
 if (!brideGateOk(st)) return;
 if (!bridePool(st).length) return;
-var chance = orgPolicy(st) === 'shomei'? 0.22: 0.11;
+// 王者やエースには、ブライドからの声も増える
+var chance = orgPolicy(st) === 'shomei'? 0.22: (st.player.isChampion || st.player.acePromo === st.promotionId)? 0.18: 0.11;
 if (R() >= chance) return;
 st.player.lastBrideOfferAbs = abs;
 st.pendingBrideOffer = true;
@@ -1324,6 +1336,139 @@ if (st.player.fans < promo.titleGate * 2) return;
 st.player.acePromo = pid;
 pushHistory(st, promo.name + 'のエース――団体の顔として認められた。');
 fireScene(st, out, 'ace', { once: 'ace_' + pid, ctx: { org: pid } });
+}
+
+// ---------- 強制防衛戦（王者になってから先の話） ----------
+// 王座は獲ったら終わりではない。保持中は団体から防衛戦が指名され、必須試合として来る。
+// 予定は戴冠時と防衛成功のたびに2〜3ヶ月先へ置き直す（st.player.nextDefenseAbs）。
+// 時期が来たら pendingMandatory（kind:'defense'）に入れる。怪我で欠場中は回復後に回す。
+// 挑戦者は所属ロスターの現在値（effStats）で最上位の者。直前の挑戦者とは別の者を優先する。
+// 王者を目標に掲げる若手（youngRival）が育ってきた頃には、その若手が名前つきで挑戦してくる。
+var PW_YOUNG_NAMES = ['新井隼人', '森下翔太', '高梨大輔', '小野寺誠', '沢田蓮', '工藤颯', '三島海斗', '榊原悠'];
+function pickDefenseChallenger(st) {
+var pid = st.promotionId;
+var roster = rosterOf(st, pid);
+if (!roster.length) return null;
+var style = PROMOS[pid].style;
+var sorted = roster.slice().sort(function (a, b) { return composite(effStats(st, b), style) - composite(effStats(st, a), style);});
+var last = st.player.lastChallenger;
+var cand = sorted.filter(function (w) { return w.name!== last;});
+return (cand.length? cand: sorted)[0];
+}
+// 若手の挑戦者オブジェクトを、その時点の主人公の実力に少し及ばない強さで組み立てる
+function buildYoungChallenger(st) {
+var name = (st.player.youngRival && st.player.youngRival.name) || '若き挑戦者';
+var style = PROMOS[st.promotionId].style;
+var target = composite(st.player.stats, style) - ri(4, 9);
+var stats = {};
+PW_STAT_KEYS.forEach(function (k) { stats[k] = clamp(Math.round(target + ri(-5, 5)), 25, 96);});
+stats.cha = clamp(Math.round(target - ri(8, 16)), 20, 90); // 華はまだ王者に及ばない
+stats.brain = clamp(Math.round(target - ri(4, 10)), 20, 92);
+var best = pick(['stand', 'throw', 'ground', 'pow', 'spd']);
+stats[best] = clamp(stats[best] + 6, 25, 97); // 一つだけ、光る武器がある
+return { name: name, stats: stats };
+}
+function checkDefense(st, out) {
+if (st.phase!== 'active' ||!st.promotionId) return;
+if (!st.player.isChampion || st.champions[st.promotionId]!== 'PLAYER') {
+if (st.player.nextDefenseAbs != null) st.player.nextDefenseAbs = null; // 王座を失えば義務は終わる
+return;
+}
+if (st.pendingMandatory || st.mustTransfer) return;
+if (st.player.injury > 0) return; // 怪我で欠場中は、防衛戦は回復後に回す
+var abs = absOf(st.date.y, st.date.m);
+if (st.player.nextDefenseAbs == null) { st.player.nextDefenseAbs = abs + ri(2, 3); return;} // 旧セーブ等で未設定なら、ここから起算する
+if (abs < st.player.nextDefenseAbs) return;
+// 挑戦者の決定：育った若手が名前を挙げることがある
+var youngFight = false, oppName = null;
+if (st.player.youngRival &&!st.player.youngChallenged && (st.player.reignDefenses || 0) >= 1 && R() < 0.45) {
+youngFight = true; oppName = st.player.youngRival.name;
+} else {
+var ch = pickDefenseChallenger(st);
+if (!ch) { st.player.nextDefenseAbs = abs + 1; return;}
+oppName = ch.name;
+}
+st.player.nextDefenseAbs = null; // 試合の結果を受けて、防衛成功なら onDefenseResult が次の予定を置く
+st.player.lastChallenger = oppName;
+st.pendingMandatory = { kind: 'defense', id: 'defense', oppPromo: st.promotionId, oppName: oppName, young: youngFight, title: PROMOS[st.promotionId].title + '防衛戦' };
+// 挑戦者の挑発：防衛戦の前に、その挑戦者が王者を名指しで挑発する場面を挟む
+fireScene(st, out, pick(['provoke', 'provoke2', 'provoke3']), { ctx: { challenger: oppName, org: st.promotionId } });
+out.notices.push({ kind: 'mandatory', mandatoryId: 'defense', title: '王座防衛戦――挑戦者の指名',
+text: '団体から、次期防衛戦の指名が正式に届いた。挑戦者は ' + oppName + '。\n王座を持つ者である以上、この指名に断る道はない。ベルトを守る戦いが、始まる。' });
+pushHistory(st, '王座防衛戦の指名を受けた。挑戦者は ' + oppName + '。');
+}
+// 防衛戦の結果処理（必須防衛戦と、通常試合に紛れて来る防衛戦で共用）
+// 勝ち・引き分けは防衛成功。成功したら次の防衛戦を2〜3ヶ月後に予定し、節目（3・5・10回）で式典シーンを出す。
+function onDefenseResult(st, out, res, opp, opts) {
+opts = opts || {};
+if (res.win || res.draw) {
+if (res.win || opts.countDraw) {
+st.player.titleDefenses++;
+st.player.reignDefenses = (st.player.reignDefenses || 0) + 1;
+}
+if (res.win) out.lines.push('王座を防衛した！（防衛' + st.player.titleDefenses + '回）');
+else out.lines.push('引き分け――王座は守られた。（防衛' + st.player.titleDefenses + '回）');
+st.player.nextDefenseAbs = absOf(st.date.y, st.date.m) + ri(2, 3);
+var rd = st.player.reignDefenses || 0;
+if ((rd === 3 || rd === 5 || rd === 10) && (res.win || opts.countDraw)) {
+fireScene(st, out, 'reign', { once: 'reign_' + st.player.titlesWon + '_' + rd, ctx: { count: rd, org: st.promotionId } });
+}
+} else {
+loseTitle(st, opp);
+out.lines.push('王座から陥落した……。');
+}
+}
+
+// ---------- 王者・到達者向けの月末イベント（重圧と嫉妬） ----------
+// 王座保持中またはエースである間だけ、月末に一定確率で起きる。定義は events.js の PW_CHAMP_EVENTS。
+// 表示と選択の解決は月末イベントの仕組み（pendingMonthly）を共用する。
+function champEventsData() { return g.PW_CHAMP_EVENTS || [];}
+function rollChampEvent(st, out) {
+if (st.phase!== 'active' ||!st.promotionId || st.pendingMonthly) return;
+if (!st.player.isChampion && st.player.acePromo!== st.promotionId) return;
+if (R() >= 0.4) return;
+var pool = champEventsData();
+if (!pool.length) return;
+var ev = pick(pool);
+var text = fillSenpai(st, ev.text);
+if (ev.choices) {
+st.pendingMonthly = { id: ev.id, title: ev.title, text: text };
+out.notices.push({ kind: 'monthlyChoice', title: '月末 ― ' + ev.title, text: text,
+choices: ev.choices.map(function (c) { return c.label;})});
+return;
+}
+var res = applyMonthlyFx(st, ev.fx);
+var body = text;
+if (res.fatigueHit) body += '\nだが、体は悲鳴を上げていた。翌月は疲労が抜けず、練習ができない。';
+if (res.notes.length) body += '\n（' + res.notes.join('、') + '）';
+out.notices.push({ kind: 'monthly', monthlyPool: 'champ', title: '月末 ― ' + ev.title, text: body });
+pushHistory(st, '【月末】' + ev.title + '。' + (res.notes.length? '（' + res.notes.join('、') + '）': ''));
+}
+
+// ---------- 王者を目標にする若手の台頭 ----------
+// 王座保持中またはエースの頃に、主人公を目標に掲げる若手が一人、名前を持って現れる。
+// その若手は、やがて強制防衛戦の挑戦者として再登場する（checkDefense が指名する）。
+function checkYoungster(st, out) {
+if (st.phase!== 'active' ||!st.promotionId) return;
+if (st.player.youngRival) return;
+if (!st.player.isChampion && st.player.acePromo!== st.promotionId) return;
+if (R() >= 0.22) return;
+var used = {}; wrestlers().forEach(function (w) { used[w.name] = true;});
+var names = PW_YOUNG_NAMES.filter(function (n) { return!used[n];});
+if (!names.length) return;
+var name = pick(names);
+st.player.youngRival = { name: name, sinceAbs: absOf(st.date.y, st.date.m) };
+fireScene(st, out, 'young', { once: 'young', ctx: { young: name, org: st.promotionId } });
+pushHistory(st, '若手の ' + name + ' が、王者の背中を目標に掲げ始めた。');
+}
+
+// ---------- 年末の年間表彰 ----------
+// 12月に王者でいると、年末の表彰式で年間の顔として讃えられる場面が出る（年1回）。
+function checkAward(st, out) {
+if (st.phase!== 'active' ||!st.promotionId) return;
+if (st.date.m!== 12) return;
+if (!st.player.isChampion || st.champions[st.promotionId]!== 'PLAYER') return;
+fireScene(st, out, 'award', { once: 'award_' + st.date.y, ctx: { org: st.promotionId } });
 }
 
 // ---------- 月末ランダムイベント ----------
@@ -1431,7 +1576,7 @@ var pend = st.pendingMonthly;
 if (!pend) return { lines: []};
 st.pendingMonthly = null;
 var ev = null;
-monthlyEventsData().forEach(function (e) { if (e.id === pend.id) ev = e;});
+monthlyEventsData().concat(champEventsData()).forEach(function (e) { if (e.id === pend.id) ev = e;});
 if (!ev ||!ev.choices ||!ev.choices[idx]) return { lines: []};
 var c = ev.choices[idx];
 var res = applyMonthlyFx(st, c.fx);
@@ -1541,6 +1686,9 @@ t = t.split('{leader}').join(leaderName(st, pid));
 t = t.split('{senpai}').join(senpaiNameOf(st, pid));
 t = t.split('{promo}').join(pid && PROMOS[pid]? PROMOS[pid].name: '');
 t = t.split('{months}').join(ctx.months != null? String(ctx.months): '');
+t = t.split('{challenger}').join(ctx.challenger || '挑戦者');
+t = t.split('{young}').join(ctx.young || '若手');
+t = t.split('{count}').join(ctx.count != null? String(ctx.count): '');
 return t;
 }
 function buildSceneText(st, def, ctx) {
@@ -1738,8 +1886,7 @@ var res = resolveMatch(st, opp, kind, defense? { defense: true }: null);
 out.lines = res.lines; out.beats = res.beats; out.skeleton = res.skeleton;
 if (defense) {
 out.lines.splice(1, 0, '（王座防衛戦）');
-if (res.win) { st.player.titleDefenses++; out.lines.push('王座を防衛した！（防衛' + st.player.titleDefenses + '回）');}
-else if (!res.draw) { loseTitle(st, opp); out.lines.push('王座から陥落した……。');}
+onDefenseResult(st, out, res, opp, { countDraw: false }); // 防衛の記録・次の指名予定・節目シーンは必須防衛戦と共用
 }
 if (st.feud) {
 st.feud.left--;
@@ -1777,6 +1924,8 @@ if (vacant) out.lines.splice(1, 0, '（空位の' + promo.title + '王座決定�
 if (r2.win) {
 st.champions[st.promotionId] = 'PLAYER';
 st.player.isChampion = true; st.player.titlesWon++;
+st.player.reignDefenses = 0; // 新しい王座の防衛カウント
+st.player.nextDefenseAbs = abs + ri(2, 3); // 王者には、2〜3ヶ月後に最初の防衛戦の指名が来る
 st.player.fans += 150;
 out.lines.push('🏆 ' + promo.title + 'を獲得した！！　団体の頂点に立った。');
 pushHistory(st, promo.title + 'を獲得。' + champName + 'を破って頂点に立った。');
@@ -1814,12 +1963,28 @@ else { st.player.vtLosses++; pushHistory(st, '異種格闘技戦で ' + vopp.nam
 consume(); break;
 }
 case 'mandatory': {
-// 断れない必須試合（対抗戦の代表選出など）。pendingMandatory を消化して試合を行う
+// 断れない必須試合（対抗戦の代表選出・王座の強制防衛戦）。pendingMandatory を消化して試合を行う
 var pm = st.pendingMandatory;
 if (!pm) { out.lines = ['予定されている必須試合はない。']; break;}
 if (st.phase!== 'active') { out.lines = ['今は出場できない。']; break;}
-if (st.player.injury > 0) { out.lines = ['怪我で欠場中だ。回復するまで代表戦は延期される。']; break;}
+if (st.player.injury > 0) { out.lines = ['怪我で欠場中だ。回復するまで試合は延期される。']; break;}
 st.pendingMandatory = null;
+if (pm.kind === 'defense') {
+// 王座防衛戦：指名された挑戦者と、王座戦のルール（実況・倍率・エース効果）で戦う
+var dopp = null;
+if (pm.young) { dopp = buildYoungChallenger(st); st.player.youngChallenged = true; }
+else {
+var droster2 = rosterOf(st, st.promotionId);
+dopp = droster2.filter(function (w) { return w.name === pm.oppName;})[0] || pickDefenseChallenger(st);
+}
+if (!dopp) { st.player.nextDefenseAbs = abs + 1; out.lines = ['挑戦者が決まらず、防衛戦は流れた。']; consume(); break;}
+var rd3 = resolveMatch(st, dopp, 'title', { defense: true });
+out.lines = rd3.lines; out.beats = rd3.beats; out.skeleton = rd3.skeleton;
+out.lines.splice(1, 0, '（' + PROMOS[st.promotionId].title + '防衛戦――挑戦者は ' + dopp.name + '）');
+pushHistory(st, PROMOS[st.promotionId].title + '防衛戦。対 ' + dopp.name + '、' + (rd3.win? '勝利し防衛': rd3.draw? '引き分けで防衛': '敗れて陥落') + '。');
+onDefenseResult(st, out, rd3, dopp, { countDraw: true });
+consume(); break;
+}
 var mopp = pickInterpromOpponent(st, pm.oppPromo) || genericOpponent(st, 'foreigner');
 var rm = resolveMatch(st, mopp, pm.kind || 'interprom', { fanMult: pm.fanMult });
 out.lines = rm.lines; out.beats = rm.beats; out.skeleton = rm.skeleton;
@@ -1896,7 +2061,8 @@ if (abs < absOf(g.PW_RETIRE_CHOICE_FROM.y, g.PW_RETIRE_CHOICE_FROM.m)) { out.lin
 st.phase = 'retirement';
 out.lines = ['引退を決めた。最後の試合――引退試合が組まれる。'];
 out.notices.push({ kind: 'retire', title: '引退表明', text: '引退を表明した。引退試合のリングが待っている。'});
-fireScene(st, out, 'retire', { once: 'retire' }); // 節目シーン：引退を伝えるとき
+if (st.player.isChampion) st.player.retiredAsChamp = true; // 王者のまま引退する
+fireScene(st, out, st.player.isChampion? 'retire_champ': 'retire', { once: 'retire' }); // 節目シーン：引退を伝えるとき（王者版あり）
 consume(); break;
 }
 default:
@@ -1907,12 +2073,16 @@ return out;
 function loseTitle(st, opp) {
 st.champions[st.promotionId] = opp.name;
 st.player.isChampion = false;
+st.player.nextDefenseAbs = null; // ベルトを失えば防衛の義務は終わる（獲り直せば再開する）
+st.player.reignDefenses = 0;
 }
 function vacateTitle(st) {
 var roster = rosterOf(st, st.promotionId);
 var ace = roster.filter(function (w) { return w.ace;})[0] || roster[0];
 if (ace) st.champions[st.promotionId] = ace.name;
 st.player.isChampion = false;
+st.player.nextDefenseAbs = null;
+st.player.reignDefenses = 0;
 }
 // 分裂イベントの選択（時間は進まない）
 function handleSplit(st, leave) {
@@ -1943,6 +2113,18 @@ var res = resolveMatch(st, opp, 'retirement');
 st.retireMatchDone = true;
 st.phase = 'finished';
 pushHistory(st, '引退試合。対 ' + opp.name + '。' + (res.win? '有終の勝利。': '敗れたが、リングに悔いはない。'));
+if (st.player.retiredAsChamp) {
+// 王者のまま迎える引退興行は、ひときわ大きい。ベルトは試合の後に団体へ返上される
+st.player.fans += 300;
+st.player.peakFans = Math.max(st.player.peakFans, st.player.fans);
+var openBeat = { t: '王者のまま迎える引退興行。会場は超満員札止めで、ゴングの前から自分の名前のコールが鳴り止まない。', shake: false };
+var closeBeat = { t: '試合後、リングの真ん中でベルトを団体に返上した。10カウントゴングが、王者のキャリアに幕を引いた。', shake: true };
+if (res.beats) { res.beats.unshift(openBeat); res.beats.push(closeBeat); }
+res.lines = [openBeat.t].concat(res.lines, [closeBeat.t]);
+st.champions[st.promotionId] = opp.name; // ベルトは次の時代の男へ
+st.player.isChampion = false;
+pushHistory(st, '王者のまま引退。引退興行は超満員札止めとなり、ベルトは返上された。');
+}
 return res;
 }
 function pickAfterlife(st) {
@@ -1952,6 +2134,8 @@ var ukeiYrs = yrs('ufw') + yrs('rings') + yrs('pancrase') + yrs('fujihara');
 var indieYrs = yrs('wra') + yrs('michinoku');
 var fwmYrs = yrs('fwm');
 var patterns = [
+{ id: 'champ_throne', pri: 120, ok: function () { return!!p.retiredAsChamp;},
+title: '王者のままリングを降りた男', text: 'ベルトを巻いたままリングを降りた男の第二の人生は、引く手あまただった。解説席には常に自分の席があり、団体の要職にも就いた。大きな大会のたびに「王者の目」で時代を見続け、後輩たちにとっては生きる道標であり続けた。'},
 { id: 'legend', pri: 100, ok: function () { return (p.titlesWon >= 3 || p.titleDefenses >= 8) && p.peakFans >= 15000;},
 title: '解説者・団体の顔', text: '引退後は解説者として、そして団体の顔として生きていく。大きな大会のたびに、あの時代を知る男として声がかかる。リングを降りても、プロレスの真ん中に居続けた。'},
 { id: 'champion', pri: 90, ok: function () { return p.titlesWon >= 1;},
