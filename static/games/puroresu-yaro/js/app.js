@@ -541,6 +541,7 @@ if (S.firedSpot === undefined) S.firedSpot = {};
 if (S.pendingSpot === undefined) S.pendingSpot = null;
 if (S.pendingMandatory === undefined) S.pendingMandatory = null; // 対抗戦の必須試合キュー
 if (!S.recentBeats) S.recentBeats = []; // 実況の重複回避用
+if (S.policies === undefined) S.policies = {}; // 団体方針フラグ（グレイシーショック後の対応）
 }
 ui.screen = 'game'; resetUiForGame(); render();
 },

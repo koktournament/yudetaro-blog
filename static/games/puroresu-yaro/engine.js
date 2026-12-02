@@ -194,6 +194,7 @@ hpNow: stats.hp // 行動力としての現在HP（上限＝能力値HP）
 },
 promotionId: null, scout: null, failedTests: {}, mexicoOffered: false,
 firedSpot: {}, pendingSpot: null, // 団体独自スポットイベントの発生管理（v1.4）
+policies: {}, // 団体方針フラグ（団体ID→方針ID）。グレイシーショック後の対応シーンで立ち、所属中のみ効く
 npcMoves: {}, // NPC選手の所属上書き（名前→団体ID）。時代イベントの移籍を実体化する
 npcRetired: {}, // NPC選手の引退・死去（名前→true）。時代イベントの retires/returns を実体化する
 rookieStartAbs: 0, debutAbs: 0, mexicoStartAbs: 0,
@@ -508,6 +509,9 @@ delta *= statusF;
 }
 if (st.player.isChampion && kind === 'normal') delta *= 1.3;
 delta = Math.round(delta);
+// 団体方針（グレイシーショック後の対応）の実効。ファンが増える場合にだけ、控えめに乗る
+if (delta > 0 && orgPolicy(st) === 'gekito' && quality >= 70) delta = Math.round(delta * 1.15); // 善日本：激闘の重み
+if (delta > 0 && kind === 'normal' && orgPolicy(st) === 'local') delta = Math.round(delta * 1.1); // WRA／みちのぐ：地方興行の再評価
 // 記録
 st.player.matches++;
 if (win) st.player.wins++; else if (draw) st.player.draws++; else st.player.losses++;
@@ -1241,6 +1245,10 @@ return { lines: lines};
 // 月末プールとは別枠。所属・在籍期間・ファン数・日付（年表）で条件が付く。
 // 各キャリアで一度だけ発生する（st.firedSpot で管理）。
 function spotEventsData() { return g.PW_SPOT_EVENTS || [];}
+// 団体方針フラグ（グレイシーショック後の対応シーンで立つ）。現在所属中の団体の方針だけが効く。
+// sogo（リングズ／バンクラス）：寝技・立ち技の練習効率+20%。shomei（藤腹組）：VT出場間隔が短くなる。
+// gekito（善日本）：quality70以上の試合でファン増+15%。local（WRA／みちのぐ）：通常試合のファン増+10%。
+function orgPolicy(st) { return (st.policies && st.promotionId)? (st.policies[st.promotionId] || null): null;}
 function spotReqOk(st, e) {
 if (!st.promotionId || e.org!== st.promotionId) return false;
 if (st.firedSpot && st.firedSpot[e.id]) return false;
@@ -1251,7 +1259,7 @@ if (!(st.phase === 'mexico' && ph === 'active')) return false; // メキシコ�
 }
 if (r.minMonths && (st.player.promMonths[st.promotionId] || 0) < r.minMonths) return false;
 if (r.minFans && st.player.fans < r.minFans) return false;
-if (r.at) { var a = absOf(st.date.y, st.date.m), ta = absOf(r.at.y, r.at.m); if (a < ta || a > ta + 1) return false;}
+if (r.at) { var a = absOf(st.date.y, st.date.m), ta = absOf(r.at.y, r.at.m); if (a < ta || a > ta + 11) return false;} // 年表イベントの発火窓は12ヶ月（当月＋11ヶ月）。pending競合での取り逃しを防ぐ
 if (e.star && isRetired(st, e.star)) return false; // 主役の選手が引退・死去した後は発生しない
 return true;
 }
@@ -1267,6 +1275,7 @@ if (timed.length) ev = timed[0]; // 年表イベントは時期が来たら確�
 else if (R() < 0.45) ev = pick(pool);
 if (!ev) return;
 st.firedSpot[ev.id] = true;
+if (ev.policy) { if (!st.policies) st.policies = {}; st.policies[ev.org] = ev.policy;}
 var text = fillSenpai(st, ev.text);
 if (ev.choices) {
 st.pendingSpot = { id: ev.id, title: ev.title, text: text };
@@ -1326,7 +1335,8 @@ var gained = [], cappedNames = [], wallNames = [], brainCap = false;
 for (var k in menu.gains) {
 var cur = st.player.stats[k];
 var dim = cur >= 85? 0.15: cur >= 75? 0.35: cur >= 65? 0.6: 1;
-var amt = Math.max(0, Math.round(menu.gains[k] * ageF * ctxF * genF * dim + (R() - 0.3)));
+var polF = (orgPolicy(st) === 'sogo' && (k === 'ground' || k === 'stand'))? 1.2: 1; // 団体方針：総合への舵
+var amt = Math.max(0, Math.round(menu.gains[k] * ageF * ctxF * genF * dim * polF + (R() - 0.3)));
 if (amt > 0) {
 var dTr = growStat(st, k, amt);
 if (dTr > 0) gained.push(g.PW_STAT_NAMES[k] + '+' + dTr);
@@ -1460,7 +1470,8 @@ consume(); break;
 case 'vt': {
 if (st.phase !== 'active') { out.lines = ['今はVTに出られない。']; break; }
 if (st.player.injury > 0) { out.lines = ['怪我で欠場中だ。']; break;}
-if (abs - st.player.lastVtAbs < 3) { out.lines = ['VTの間隔が近すぎる。']; break;}
+var vtCd = orgPolicy(st) === 'shomei'? 1: 3; // 団体方針：藤腹組は証明の場への門戸が広い
+if (abs - st.player.lastVtAbs < vtCd) { out.lines = ['VTの間隔が近すぎる。']; break;}
 st.player.lastVtAbs = abs;
 var vopp = pick(g.PW_VT_OPPONENTS);
 var scaled = { name: vopp.name, stats: {}};
@@ -1617,7 +1628,7 @@ resolveMonthlyChoice: resolveMonthlyChoice, resolveSpotChoice: resolveSpotChoice
 potentialHints: potentialHints, isFatigued: isFatigued,
 hpNow: hpNow, hpMax: hpMax, transferFanAfter: transferFanAfter, transferLossRate: transferLossRate,
 doRetirementMatch: doRetirementMatch, pickAfterlife: pickAfterlife,
-rosterOf: rosterOf, effPromo: effPromo, isRetired: isRetired,
+rosterOf: rosterOf, effPromo: effPromo, isRetired: isRetired, orgPolicy: orgPolicy,
 playerAge: playerAge, composite: composite, dateStr: dateStr, dateStrM: dateStrM,
 setRng: function (fn) { R = fn;}
 };
