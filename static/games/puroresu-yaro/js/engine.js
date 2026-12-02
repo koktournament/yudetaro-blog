@@ -2627,28 +2627,54 @@ function pickAfterlife(st) {
 var p = st.player;
 var yrs = function (pid) { return p.promMonths[pid] || 0;};
 var ukeiYrs = yrs('uwf') + yrs('ufw') + yrs('rings') + yrs('pancrase') + yrs('fujihara');
+var freeYrs = yrs('free');
+var cha = (p.stats && p.stats.cha) || 0;
+var tWins = 0; if (p.tourneyWins) for (var tk in p.tourneyWins) tWins += p.tourneyWins[tk] || 0;
 var patterns = [
 { id: 'champ_throne', pri: 120, ok: function () { return!!p.retiredAsChamp;},
 title: '王者のままリングを降りた男', text: 'ベルトを巻いたままリングを降りた男の第二の人生は、引く手あまただった。解説席には常に自分の席があり、団体の要職にも就いた。大きな大会のたびに「王者の目」で時代を見続け、後輩たちにとっては生きる道標であり続けた。'},
+{ id: 'founder', pri: 115, ok: function () { return!!st.ownPromo;},
+title: '団体経営者・旗揚げた男', text: '自分で旗揚げした団体は、引退した後も自分の場所だった。経営者として興行を打ち、若手を育て、客が少なくて頭を抱える日もあった。それでも、自分の旗の下でプロレスに関わり続ける人生は、現役の延長ではなく、もう一つの現役だった。'},
 { id: 'legend', pri: 100, ok: function () { return (p.titlesWon >= 3 || p.titleDefenses >= 8) && p.peakFans >= 15000;},
 title: '解説者・団体の顔', text: '引退後は解説者として、そして団体の顔として生きていく。大きな大会のたびに、あの時代を知る男として声がかかる。リングを降りても、プロレスの真ん中に居続けた。'},
-{ id: 'champion', pri: 90, ok: function () { return p.titlesWon >= 1;},
+{ id: 'champion', pri: 90, ok: function () { return p.titlesWon >= 1 && cha >= 60;},
 title: '道場主・若手の育成者', text: '王座を巻いた男の後半生は、道場の主になった。自分の受けた理不尽も優しさも、全部を若い新弟子たちに返していく。「入門したら全員一緒だ」と笑うのが口癖になった。'},
+{ id: 'oomisoka', pri: 88, ok: function () { return (p.lastOomisokaY || 0) > 0;},
+title: '大晦日の男', text: '大晦日のリングに上がった男の名前は、年末が来るたびに蘇る。引退後は年末の大会や特番に「あの夜を知る男」として声がかかり続けた。一年で一番大きな夜を戦った記憶は、一生ものの肩書きになった。'},
+{ id: 'mma', pri: 85, ok: function () { return (p.brideWins || 0) >= 2 || (p.stageWins || 0) >= 3;},
+title: '格闘技の指導者', text: 'ブライドやUFS、大舞台の真剣勝負で戦った経験は、引退後も武器になった。総合格闘技のジムで指導にあたり、プロレスしか知らない者にも、格闘技しか知らない者にも教えられる、数少ない存在として重宝された。'},
 { id: 'vt', pri: 80, ok: function () { return p.vtWins >= 4;},
 title: '格闘技ジムの経営者', text: '真剣勝負のリングで名を上げた男は、格闘技ジムを開いた。プロレスラーと格闘家の両方から門を叩かれる、時代の橋渡しのような存在になった。'},
-
+{ id: 'tourney', pri: 78, ok: function () { return tWins >= 2 || (tWins >= 1 && p.titlesWon === 0);},
+title: 'トーナメント覇者の肩書き', text: 'トーナメントを勝ち抜いた実績は、引退しても色あせなかった。「あの大会の覇者」として、大会のたびに名前が呼ばれ、若い選手の目標でい続けた。ベルトとは違う形で、勝ち取ったものが人生に残った。'},
+{ id: 'referee', pri: 75, ok: function () { return p.titlesWon >= 1 && (p.matches || 0) >= 140;},
+title: 'レフェリー・リングの番人', text: '長く戦った男は、引退後レフェリーとしてリングに戻った。選手の痛みも意地も分かる裁定は、若い選手たちに信頼された。戦う側から、戦いを守る側へ。場所は変わっても、生きる場所はやっぱりリングの上だった。'},
+{ id: 'wanderer', pri: 70, ok: function () { return freeYrs >= 36;},
+title: '流浪のレスラー、その後', text: 'フリーとして渡り歩いた年月は、引退後も終わらなかった。地方の小さな興行、海外のリング、呼ばれればどこへでも顔を出す。定まった場所はない代わりに、あちこちに「お帰り」と言ってくれる人たちがいる人生だった。'},
+{ id: 'talent', pri: 65, ok: function () { return p.peakFans >= 8000 && cha >= 66;},
+title: 'テレビの人気者', text: 'リングで培った存在感は、テレビの世界でも通用した。バラエティに呼ばれ、解説席に座り、「元プロレスラー」の肩書きがいつまでも仕事を運んでくる。目立つことが一番難しい世界で、目立ち続けた男の後半生。'},
 { id: 'popular', pri: 60, ok: function () { return p.peakFans >= 4000;},
 title: '人気者の解説者', text: '王座には届かなくても、愛された男には居場所がある。解説席とバラエティで「あの選手は面白かった」と言われ続ける後半生。プロレス脳は、リングの外でも武器になった。'},
 { id: 'trainer', pri: 50, ok: function () { return p.injuryCount >= 11;},
 title: 'トレーナー・リハビリの指導者', text: '怪我と付き合い続けたキャリアは、体の専門知識に変わった。若い選手の故障を未然に防ぐトレーナーとして、第二の人生でもリングのそばにいる。'},
+{ id: 'body', pri: 45, ok: function () { return p.injuryCount >= 8;},
+title: '満身創痍の第二の人生', text: '怪我の数だけ、体には傷が残った。引退後は古傷と付き合う毎日で、現役時代の無理が体に回ってくる。それでも本人は笑う。「この体で、あの時代を戦ったんだ」。痛みは、勲章の裏側だった。'},
+{ id: 'gather', pri: 42, ok: function () { return cha >= 72;},
+title: '人の集まる場所の主', text: '人を引きつける男の周りには、引退後も人が集まった。道場を開けば若者が集まり、店を持てば客が集まる。強さとは別の才能が、第二の人生を賑やかなものにした。'},
 { id: 'ukei', pri: 40, ok: function () { return ukeiYrs >= 96 && p.vtLosses > p.vtWins;},
 title: '静かな道場の師範', text: '「最強」を追い続けた年月は、静かな道場に帰着した。勝ち負けの先にあるものを、少数の弟子たちにだけ伝えていく。'},
+{ id: 'quiet', pri: 10, ok: function () { return p.titlesWon === 0 && p.peakFans < 2000;},
+title: '静かな第二の人生', text: '大きな王座も、大きな人気もなかった。引退後は地元に戻り、静かに第二の人生を歩む。たまに後輩の試合を客席から見て、あの頃を思い出す。誰の記憶にも強くは残らないかもしれない。それでも二十年近くリングに上がり続けた日々は、本人の中で確かな誇りだった。'},
 { id: 'salaryman', pri: 0, ok: function () { return true;},
 title: '会社員、そして週末のリング', text: '引退後は普通の会社員になった。だが週末は草プロレスのリングに、今もひょっこり上がる。20年の現役生活は、履歴書には書けないけれど、確かに人生の真ん中にあった。'}
 ];
-patterns.sort(function (a, b) { return b.pri - a.pri;});
-for (var i = 0; i < patterns.length; i++) if (patterns[i].ok()) return patterns[i];
-return patterns[patterns.length - 1];
+// 優先順位の最上位帯（最高priから8以内）に残った候補から選ぶ。
+// 専用条件（王者・設立者）→歩みの条件→汎用の順は保ちつつ、同じ歩みでも毎回同じ結末に寄せない。
+var matched = patterns.filter(function (x) { return x.ok();});
+if (!matched.length) matched = [patterns[patterns.length - 1]];
+var maxPri = Math.max.apply(null, matched.map(function (x) { return x.pri;}));
+var cands = matched.filter(function (x) { return x.pri >= maxPri - 8;});
+return cands[Math.floor(R() * cands.length)];
 }
 
 var PWEngine = {
