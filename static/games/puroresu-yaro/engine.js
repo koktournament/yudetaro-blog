@@ -49,7 +49,140 @@ st.npcMoves = map;
 }
 function effPromo(st, w) {
 syncNpcMoves(st);
+// 物語側の上書き（設立団体についてきた選手など）は、史実の移籍より優先する
+if (st.npcOverrides && st.npcOverrides[w.name]) return st.npcOverrides[w.name];
 return (st.npcMoves && st.npcMoves[w.name]) || w.promotion;
+}
+
+// ---------- プレイヤー設立団体（新団体設立＋ついてくる選手） ----------
+// 設立した団体は固定ID 'own' で扱う。PW_PROMOTIONS は静的データなので、
+// 動的団体の定義は state.ownPromo から都度組み立て、promoDef 経由で引く。
+var OWN_PID = 'own';
+function ownPromoDef(st) {
+if (!st || !st.ownPromo) return null;
+var o = st.ownPromo;
+var nf = (o.followers || []).length;
+return {
+name: o.name, short: o.short, style: 'ukei', tier: 2, region: 'domestic', playable: true, noJoin: true, own: true,
+axisWin: 0.8, title: o.title, color: o.color,
+titleGate: 1000, transferGate: 0,
+desc: '自分の旗を掲げた団体。' + o.foundedY + '年' + o.foundedM + '月に旗揚げ。' +
+(nf? '旗揚げについてきた選手は ' + nf + '人。': 'ついてきた選手はいなかったが、無名の若手たちが集まった。') +
+'小さな団体だが、歴史はここから自分で書く。'
+};
+}
+function promoDef(st, pid) {
+if (pid === OWN_PID) return ownPromoDef(st);
+return PROMOS[pid] || null;
+}
+
+// 自発的な旗揚げの条件（所属団体が潰れたときの必須移籍では、この条件を問わず選べる）
+var PW_FOUND_REQ = { fans: 8000, careerMonths: 96, titles: 1 }; // ファン8,000人以上／デビュー8年以上／王座獲得経験
+function canFoundPromo(st) {
+if (!st || st.ownPromo) return false;
+if (st.phase!== 'active' ||!st.debutAbs) return false;
+if (absOf(st.date.y, st.date.m) - st.debutAbs < PW_FOUND_REQ.careerMonths) return false;
+if (st.player.fans < PW_FOUND_REQ.fans) return false;
+if ((st.player.titlesWon || 0) < PW_FOUND_REQ.titles) return false;
+return true;
+}
+function foundReqText(st) {
+var lack = [];
+if (!st.debutAbs || absOf(st.date.y, st.date.m) - st.debutAbs < PW_FOUND_REQ.careerMonths) lack.push('デビュー8年以上のキャリア');
+if (st.player.fans < PW_FOUND_REQ.fans) lack.push('ファン8,000人以上の人気（現在' + st.player.fans + '人）');
+if ((st.player.titlesWon || 0) < PW_FOUND_REQ.titles) lack.push('王座を獲った実績');
+return '自分の団体を旗揚げするには、まだ足りないものがある。必要なのは――' + lack.join('／') + '。';
+}
+// 団体名は主人公の名前から自動で付ける（藤腹組のような「名前＋組」系を中心に、既存の団体名と並んで浮かない形）
+function buildOwnPromo(st) {
+var pn = st.player.name;
+var patterns = [
+{ name: pn + '組', short: pn + '組', title: pn + '杯王座' },
+{ name: '道場 ' + pn, short: pn + '道場', title: '無差別級王座' },
+{ name: pn + 'プロレス', short: pn + 'プロレス', title: pn + '認定ヘビー級王座' },
+{ name: 'TEAM ' + pn, short: 'TEAM ' + pn, title: '無差別級王座' }
+];
+var pat = patterns[ri(0, patterns.length - 1)];
+var colors = ['#922b21', '#1a5276', '#7d6608', '#4a235a', '#935116', '#0e6655'];
+return { name: pat.name, short: pat.short, title: pat.title, color: colors[ri(0, colors.length - 1)] };
+}
+// ついてくる選手の判定：カリスマを主軸に、プロレス脳と実績（王座経験・人気）を加えた「人望」で決まる。
+// 若手・中堅ほどついてきやすく、エース格と現王者は腰が重い（カリスマが非常に高い場合は別）。
+// pool は「同じ団体にいた選手（フリーの場合はブライドのリングを共にした選手）」のロスター。
+function rollFollowers(st, pool, champPid) {
+if (!pool || !pool.length) return [];
+var cha = st.player.stats.cha, brain = st.player.stats.brain;
+var score = cha * 0.7 + brain * 0.3 + (st.player.titlesWon || 0) * 4 + Math.min(10, (st.player.peakFans || 0) / 1000);
+var comps = pool.map(function (w) { return composite(effStats(st, w), 'ukei'); });
+var out = [];
+pool.forEach(function (w, i) {
+if (out.length >= 6) return; // ついてくるのは最大6人まで
+var need = 48 + (comps[i] - 50) * 0.5; // 強い選手ほど、簡単にはついてこない
+if (w.ace) need += 24;
+if (st.champions[champPid] === w.name) need += 10;
+var p = clamp((score - need) / 90, 0.02, 0.92);
+if (cha >= 85 && w.ace) p = Math.max(p, 0.45); // カリスマが非常に高ければ、エース格の心も動く
+if (R() < p) out.push(w.name);
+});
+return out;
+}
+// 設立団体に集まる無名の若手。実在選手・若手ライバルと名前が被らないよう生成する
+var PW_OWN_MEMBER_NAMES = ['大河原誠', '霧島隼人', '天城亮', '黒瀬丈', '真島圭', '荒巻徹', '瀬戸直樹', '榊涼介', '鬼塚蓮', '早乙女翔'];
+function genOwnMembers(st, count) {
+var used = {};
+wrestlers().forEach(function (w) { used[w.name] = true; });
+PW_YOUNG_NAMES.forEach(function (n) { used[n] = true; });
+if (st.player.youngRival) used[st.player.youngRival.name] = true;
+used[st.player.name] = true;
+var pool = PW_OWN_MEMBER_NAMES.filter(function (n) { return!used[n]; });
+var members = [];
+while (members.length < count && pool.length) {
+var name = pool.splice(ri(0, pool.length - 1), 1)[0];
+var base = ri(42, 58), stats = {};
+PW_STAT_KEYS.forEach(function (k) { stats[k] = clamp(base + ri(-8, 8), 30, 70); });
+members.push({ name: name, stats: stats, ownGeneric: true });
+}
+if (members.length) { // 一番強い若手を、旗揚げ団体のエース格（看板）として立てる
+var best = members[0], bc = -1;
+members.forEach(function (m) { var c = composite(m.stats, 'ukei'); if (c > bc) { bc = c; best = m; } });
+best.ace = true;
+}
+return members;
+}
+// 旗揚げの実行。waived=true は所属団体が潰れた必須移籍の分岐（条件を問わず、ファンも減らない）
+function foundPromotion(st, out, waived) {
+var abs = absOf(st.date.y, st.date.m);
+var fromPid = st.promotionId;
+var fromDef = fromPid? promoDef(st, fromPid): null;
+// ついてくる選手の母集団：同じ団体の選手。フリーには仲間がいないので、ブライドのリングを共にした選手が対象
+var poolPid = fromPid === 'free'? 'bride': fromPid;
+var followers = fromPid? rollFollowers(st, rosterOf(st, poolPid), poolPid): [];
+if (st.player.isChampion) { vacateTitle(st); out.lines.push('保持していたベルトは、旗を上げる前に団体へ返上した。'); }
+if (fromPid && st.player.acePromo === fromPid) st.player.acePromo = null;
+var built = buildOwnPromo(st);
+st.ownPromo = { name: built.name, short: built.short, title: built.title, color: built.color,
+foundedAbs: abs, foundedY: st.date.y, foundedM: st.date.m, fromPid: fromPid || null, followers: followers.slice() };
+if (!st.npcOverrides) st.npcOverrides = {};
+followers.forEach(function (n) { st.npcOverrides[n] = OWN_PID; }); // 以後の史実移籍より、設立の物語を優先する
+st.ownMembers = genOwnMembers(st, followers.length >= 4? 3: followers.length > 0? 4: 5);
+st.champions[OWN_PID] = null; // 新団体の王座は空位から始まる
+st.promotionId = OWN_PID;
+st.mustTransfer = false;
+st.tourney = null;
+st.player.lastTransferAbs = abs;
+if (waived) out.lines.push((fromDef? fromDef.name + 'が活動を終えた。': '所属を失った。') + '拾ってくれる団体を待つ道もあった。だが、選んだのは自分で旗を上げる道だった。');
+else out.lines.push('他所の看板で戦う年月は、もう十分だった。自分の旗を上げる時が来た。');
+out.lines.push('旗揚げ会見。集まった報道陣の前で、新団体の名前が発表された。――「' + built.name + '」。');
+if (followers.length) out.lines.push('同じ釜の飯を食った仲間が、ついてきた。' + followers.join('、') + '。旗揚げのリングに、知った顔が並ぶ。');
+else out.lines.push('ついてくる選手は、いなかった。それでも旗は上がる。集まったのは、無名の若手たちだ。');
+out.lines.push('旗揚げ興行の夜。客席は満員とは言えない。それでも、ゴングが鳴った瞬間の熱は本物だった。この小さな団体が、自分の居場所になる。');
+out.lines.push('団体の頂点として「' + built.title + '」を新設した。初代王者の座は、まだ空いている。');
+if (!waived) { // 自発的な独立は、自発的移籍と同じくファンの反発を買う
+var fansBefore = st.player.fans;
+st.player.fans = transferFanAfter(st);
+if (st.player.fans < fansBefore) out.lines.push('独立への反発で、ファンが離れた。（ファン ' + fansBefore + ' → ' + st.player.fans + '）');
+}
+pushHistory(st, '新団体「' + built.name + '」を旗揚げ。' + (followers.length? 'ついてきたのは ' + followers.join('、') + '。': 'ついてきた選手はいなかった。'));
 }
 // ---------- NPC選手の引退・死去（時代イベントの retires / returns を実体化） ----------
 // events.js の各イベントに retires:[名前...]（引退・死去で表舞台から消える）/
@@ -86,12 +219,15 @@ function rosterOf(st, pid) {
 syncNpcMoves(st);
 syncNpcRetire(st);
 var abs = absOf(st.date.y, st.date.m);
-return wrestlers().filter(function (w) {
+var list = wrestlers().filter(function (w) {
 if (effPromo(st, w)!== pid || st.npcRetired[w.name]) return false;
 // appear（登場年月）がある選手は、その年月になるまで現れない（桜庭の1993年デビュー等）
 if (w.appear && absOf(w.appear.y, w.appear.m) > abs) return false;
 return true;
 });
+// 設立団体のロスターには、生成した無名の若手（ownMembers）も並ぶ
+if (pid === OWN_PID && st.ownMembers) st.ownMembers.forEach(function (m) { list.push(m); });
+return list;
 }
 
 // ---------- 団体の「今」：旗揚げ前／現役／解散済み ----------
@@ -102,6 +238,10 @@ var p = PROMOS[pid];
 return (p && p.founded)? absOf(p.founded.y, p.founded.m): -Infinity;
 }
 function promoState(st, pid) {
+if (pid === OWN_PID) { // プレイヤー設立団体：旗揚げ前は存在せず、解散もしない
+if (!st.ownPromo) return 'gone';
+return absOf(st.date.y, st.date.m) >= st.ownPromo.foundedAbs? 'active': 'unfounded';
+}
 var p = PROMOS[pid];
 if (!p) return 'gone';
 var abs = absOf(st.date.y, st.date.m);
@@ -125,9 +265,12 @@ return false;
 }
 // 移籍先として選べるか：U系（playable）で、旗揚げ済み・未解散・現在と別の団体
 function transferablePromos(st) {
-return Object.keys(PROMOS).filter(function (pid) {
+var list = Object.keys(PROMOS).filter(function (pid) {
 return PROMOS[pid].playable && pid!== st.promotionId && promoState(st, pid) === 'active';
 });
+// 設立した自分の団体も、一度離れたら移籍先として戻れる
+if (st.ownPromo && st.promotionId!== OWN_PID && promoState(st, OWN_PID) === 'active') list.push(OWN_PID);
+return list;
 }
 
 // ---------- NPC選手の能力の時代変化（覚醒・衰え・復活） ----------
@@ -297,6 +440,7 @@ firedSpot: {}, pendingSpot: null, // 団体独自スポットイベントの発�
 firedScenes: {}, pendingScene: null, sceneQueue: [], // 節目シーン集の発生管理（1回きり管理・表示待ち・キュー）
 policies: {}, // 団体方針フラグ（団体ID→方針ID）。グレイシーショック後の対応シーンで立ち、所属中のみ効く
 npcMoves: {}, // NPC選手の所属上書き（名前→団体ID）。時代イベントの移籍を実体化する
+npcOverrides: {}, // 史実より優先する所属上書き（名前→団体ID）。設立団体についてきた選手など、物語側の移籍を実体化する（syncNpcMoves の再構築では消えない）
 npcRetired: {}, // NPC選手の引退・死去（名前→true）。時代イベントの retires/returns を実体化する
 npcPhases: {}, // NPC選手の能力の時代変化（名前→{stats, tag}）。PW_STAT_PHASES を日付から再構築する
 rookieStartAbs: 0, debutAbs: 0,
@@ -309,7 +453,9 @@ pendingQuiz: null, // デビュー3年目の問いかけ（{step, scores, firstA
 recentBeats: [], // 実況の多様化用：直近の試合で使った実況文（重複回避）
 gracieShock: false, dissolved: {}, history: [], retireMatchDone: false,
 flags: {}, // イベントの選択で立つ物語フラグ（仇討ちの誓い・田村への後押しなど）
-tourney: null, tourneyDone: {} // 進行中のトーナメント（{tid, org, stage}）／その年の出場済み管理（団体ID→年）
+tourney: null, tourneyDone: {}, // 進行中のトーナメント（{tid, org, stage}）／その年の出場済み管理（団体ID→年）
+ownPromo: null, // プレイヤーが設立した団体（{name, short, title, color, foundedAbs, foundedY, foundedM, fromPid, followers}）。固定ID 'own' で扱う
+ownMembers: [] // 設立団体に集まった無名の若手（生成選手オブジェクト）。rosterOf('own') に followers（実在選手）と並んで入る
 };
 wrestlers().forEach(function (w) { if (w.champion) st.champions[w.promotion] = w.name;});
 st.scout = rollScout(st);
@@ -408,6 +554,9 @@ if (!st.flags) st.flags = {};
 if (st.tourney === undefined) st.tourney = null;
 if (!st.tourneyDone) st.tourneyDone = {};
 if (!st.player.tourneyWins) st.player.tourneyWins = {};
+if (st.ownPromo === undefined) st.ownPromo = null; // プレイヤー設立団体（第3弾。新フィールドなしの旧セーブでは未設立として扱う）
+if (!st.ownMembers) st.ownMembers = [];
+if (!st.npcOverrides) st.npcOverrides = {};
 }
 function monthRollover(st, out) {
 ensureNewState(st);
@@ -506,20 +655,23 @@ out.notices.push(notice);
 if (mine || e.kind === 'world') pushHistory(st, '' + e.text);
 }
 function npcTitleChanges(st) {
-PROMO_IDS.forEach(function (pid) {
+var pids = PROMO_IDS.slice();
+if (st.ownPromo) pids.push(OWN_PID); // 設立団体の王座も、世界の王座として動く
+pids.forEach(function (pid) {
 if (st.dissolved[pid]) return;
 if (promoState(st, pid) === 'unfounded') return; // 旗揚げ前の団体の王座はまだ存在しない（ブライド等）
 var cur = st.champions[pid];
 if (cur === 'PLAYER') return;
 var roster = rosterOf(st, pid);
 if (!roster.length) return;
+var style = (promoDef(st, pid) || {}).style || 'oudou';
 if (!cur) { // 空位：王座決定戦で新王者が決まることがある
-if (R() < 0.3) st.champions[pid] = weightedWrestler(roster, PROMOS[pid].style, st).name;
+if (R() < 0.3) st.champions[pid] = weightedWrestler(roster, style, st).name;
 return;
 }
 if (R() < 0.05) {
 var others = roster.filter(function (w) { return w.name!== cur; });
-if (others.length) st.champions[pid] = weightedWrestler(others, PROMOS[pid].style, st).name;
+if (others.length) st.champions[pid] = weightedWrestler(others, style, st).name;
 }
 });
 }
@@ -592,7 +744,7 @@ spd: ['ドロップキック', '丸め込み', 'フライングボディアタ�
 }
 };
 function finisherPool(st, kind) {
-var style = (kind === 'vt' || kind === 'bride')? 'ukei': (PROMOS[st.promotionId] || {}).style;
+var style = (kind === 'vt' || kind === 'bride')? 'ukei': (promoDef(st, st.promotionId) || {}).style;
 return FINISHERS_BY_STYLE[style] || FINISHERS_BY_STYLE.oudou;
 }
 function bestTech(stats) {
@@ -602,7 +754,7 @@ return best;
 }
 function resolveMatch(st, opp, kind, opts) {
 opts = opts || {};
-var promo = PROMOS[st.promotionId];
+var promo = promoDef(st, st.promotionId) || PROMOS.uwf;
 var style = (kind === 'vt' || kind === 'bride' || kind === 'stage')? 'ukei': promo.style;
 var axisWin = (kind === 'vt' || kind === 'bride' || kind === 'stage')? 1.0: promo.axisWin;
 var me = st.player.stats, op = effStats(st, opp); // 相手の能力は時代変化を反映した現在値
@@ -1047,7 +1199,7 @@ return 'standard';
 function matchBeats(st, opp, kind, win, draw, quality, opts) {
 opts = opts || {};
 var me = st.player, my = me.name, op = opp.name;
-var style = (kind === 'vt' || kind === 'bride')? 'ukei': (PROMOS[st.promotionId] || {}).style;
+var style = (kind === 'vt' || kind === 'bride')? 'ukei': (promoDef(st, st.promotionId) || {}).style;
 var fam = kind === 'vt' || kind === 'bride' || style === 'ukei'? 'shoot': style === 'death'? 'death': 'std';
 var F = BEAT_POOLS[fam];
 var pool = finisherPool(st, kind);
@@ -1057,7 +1209,7 @@ function mv() { return pick(pool[pick(['stand', 'throw', 'ground', 'pow', 'spd']
 function fill(t) {
 var s = String(t).split('{M}').join(my).split('{O}').join(op)
 .split('{F}').join(fin).split('{G}').join(opFin)
-.split('{T}').join((PROMOS[st.promotionId] || {}).title || '王座');
+.split('{T}').join((promoDef(st, st.promotionId) || {}).title || '王座');
 while (s.indexOf('{W}') >= 0) s = s.replace('{W}', mv());
 return s;
 }
@@ -1151,7 +1303,7 @@ return B;
 // 固有名を持たない相手の層。若いうちは格下・同格と当たって勝ちを拾える興行の形を作る。
 function genericOpponent(st, kindKey) {
 var conf = (g.PW_GENERIC_OPPONENTS || {})[kindKey] || { name: '無名の新人', lo: 35, hi: 55 };
-var style = (PROMOS[st.promotionId] || {}).style || 'oudou';
+var style = (promoDef(st, st.promotionId) || {}).style || 'oudou';
 var w = STYLE_WEIGHTS[style] || STYLE_WEIGHTS.oudou;
 var tilt = Object.keys(w).sort(function (a, b) { return w[b] - w[a]; }).slice(0, 2);
 var stats = {};
@@ -1172,6 +1324,7 @@ return gp;
 function pickOpponent(st) {
 var pid = st.promotionId;
 var roster = rosterOf(st, pid);
+if (!roster.length) return genericOpponent(st, 'foreigner'); // 所属選手が全員去った団体では、無名の外国人選手が相手になる
 if (st.feud) {
 var f = roster.filter(function (w) { return w.name === st.feud.target;});
 if (f.length) return f[0];
@@ -1184,7 +1337,8 @@ var rookieShare = careerM < 12? 0.7: 0.45;
 return genericOpponent(st, R() < rookieShare? 'rookie': 'foreigner');
 }
 // キャリア初期は格下中心
-var sorted = roster.slice().sort(function (a, b) { return composite(effStats(st, a), PROMOS[pid].style) - composite(effStats(st, b), PROMOS[pid].style);});
+var pstyle = (promoDef(st, pid) || {}).style || 'oudou';
+var sorted = roster.slice().sort(function (a, b) { return composite(effStats(st, a), pstyle) - composite(effStats(st, b), pstyle);});
 var pool = careerM >= 0 && careerM < 12 && sorted.length > 2? sorted.slice(0, Math.ceil(sorted.length * 0.6)): sorted;
 return pick(pool);
 }
@@ -1195,7 +1349,7 @@ st.phase = 'active';
 st.debutAbs = absOf(st.date.y, st.date.m);
 var roster = rosterOf(st, st.promotionId).filter(function (w) { return!w.ace; });
 var opp = roster.length? pick(roster): rosterOf(st, st.promotionId)[0];
-var promo = PROMOS[st.promotionId];
+var promo = promoDef(st, st.promotionId) || PROMOS.uwf;
 st.player.fans = Math.max(st.player.fans, promo.tier === 3? 120: promo.tier === 2? 60: 25);
 var res = resolveMatch(st, opp, 'debut');
 out.notices.push({ kind: 'debut', title: 'デビュー戦', text: res.lines.join('\n'), beats: res.beats });
@@ -1217,7 +1371,7 @@ if (c.length) return c[0];
 }
 var ace = roster.filter(function (w) { return w.ace;});
 if (ace.length) return ace[0];
-return weightedWrestler(roster, (PROMOS[st.promotionId] || {}).style || 'oudou', st);
+return weightedWrestler(roster, (promoDef(st, st.promotionId) || {}).style || 'oudou', st);
 }
 function queueMandatory(st, out, m, notice) {
 st.pendingMandatory = m;
@@ -1273,12 +1427,13 @@ queueMandatory(st, out, { kind: 'interprom', id: 'taikouGen', oppPromo: rival, f
 var PW_TOURNAMENTS = {
 rings: { name: 'コンテンダーズ', month: 1, gate: 500 },
 ufw: { name: '最強決定トーナメント', month: 8, gate: 500 },
-pancrase: { name: '挑戦者決定トーナメント', month: 11, gate: 500 }
+pancrase: { name: '挑戦者決定トーナメント', month: 11, gate: 500 },
+own: { name: '旗揚げ記念トーナメント', month: 5, gate: 300 }
 };
 function tourneyOpp(st, stage) {
 var roster = rosterOf(st, st.promotionId);
 if (!roster.length) return null;
-var style = PROMOS[st.promotionId].style;
+var style = (promoDef(st, st.promotionId) || {}).style || 'ukei';
 var sorted = roster.slice().sort(function (a, b) { return composite(effStats(st, a), style) - composite(effStats(st, b), style);});
 if (stage >= 2) return sorted[sorted.length - 1]; // 決勝の相手は団体の最強格
 var myC = composite(st.player.stats, style);
@@ -1295,7 +1450,7 @@ out.notices.push({ kind: 'mandatory', mandatoryId: st.tourney.tid, title: def.na
 text: '決勝の相手は ' + opp.name + '。トーナメントの頂点まで、あと一勝だ。' });
 } else {
 out.notices.push({ kind: 'mandatory', mandatoryId: st.tourney.tid, title: def.name + '――出場が決まった',
-text: PROMOS[st.promotionId].name + 'の年一回のトーナメント「' + def.name + '」への出場が決まった。王座とは別の、もう一つの頂点だ。他の試合は既に消化され、準決勝の相手は ' + opp.name + '。勝ち抜けば、決勝が待っている。' });
+text: (promoDef(st, st.promotionId) || {}).name + 'の年一回のトーナメント「' + def.name + '」への出場が決まった。王座とは別の、もう一つの頂点だ。他の試合は既に消化され、準決勝の相手は ' + opp.name + '。勝ち抜けば、決勝が待っている。' });
 pushHistory(st, def.name + 'への出場が決まった。');
 }
 }
@@ -1541,7 +1696,7 @@ function checkAce(st, out) {
 if (st.phase!== 'active' ||!st.promotionId) return;
 var pid = st.promotionId;
 if (st.player.acePromo === pid) return;
-var promo = PROMOS[pid];
+var promo = promoDef(st, pid);
 if (!promo) return;
 if (st.champions[pid]!== 'PLAYER') return;
 if ((st.player.titleDefenses || 0) < 1) return;
@@ -1563,7 +1718,7 @@ function pickDefenseChallenger(st) {
 var pid = titlePidOf(st); // フリーの王者はブライド王座の防衛戦になる
 var roster = rosterOf(st, pid);
 if (!roster.length) return null;
-var style = PROMOS[pid].style;
+var style = (promoDef(st, pid) || {}).style || 'ukei';
 var sorted = roster.slice().sort(function (a, b) { return composite(effStats(st, b), style) - composite(effStats(st, a), style);});
 var last = st.player.lastChallenger;
 var cand = sorted.filter(function (w) { return w.name!== last;});
@@ -1572,7 +1727,7 @@ return (cand.length? cand: sorted)[0];
 // 若手の挑戦者オブジェクトを、その時点の主人公の実力に少し及ばない強さで組み立てる
 function buildYoungChallenger(st) {
 var name = (st.player.youngRival && st.player.youngRival.name) || '若き挑戦者';
-var style = PROMOS[titlePidOf(st)].style;
+var style = (promoDef(st, titlePidOf(st)) || {}).style || 'ukei';
 var target = composite(st.player.stats, style) - ri(4, 9);
 var stats = {};
 PW_STAT_KEYS.forEach(function (k) { stats[k] = clamp(Math.round(target + ri(-5, 5)), 25, 96);});
@@ -1604,7 +1759,7 @@ oppName = ch.name;
 }
 st.player.nextDefenseAbs = null; // 試合の結果を受けて、防衛成功なら onDefenseResult が次の予定を置く
 st.player.lastChallenger = oppName;
-st.pendingMandatory = { kind: 'defense', id: 'defense', oppPromo: titlePidOf(st), oppName: oppName, young: youngFight, title: PROMOS[titlePidOf(st)].title + '防衛戦' };
+st.pendingMandatory = { kind: 'defense', id: 'defense', oppPromo: titlePidOf(st), oppName: oppName, young: youngFight, title: (promoDef(st, titlePidOf(st)) || {}).title + '防衛戦' };
 // 挑戦者の挑発：防衛戦の前に、その挑戦者が王者を名指しで挑発する場面を挟む
 fireScene(st, out, pick(['provoke', 'provoke2', 'provoke3']), { ctx: { challenger: oppName, org: titlePidOf(st) } });
 out.notices.push({ kind: 'mandatory', mandatoryId: 'defense', title: '王座防衛戦――挑戦者の指名',
@@ -1694,7 +1849,7 @@ var r = e.req;
 if (r.phase && st.phase!== r.phase) return false;
 if (r.minFans && st.player.fans < r.minFans) return false;
 if (r.injured && st.player.injury <= 0) return false;
-if (r.style && PROMOS[st.promotionId] && PROMOS[st.promotionId].style!== r.style) return false;
+if (r.style && promoDef(st, st.promotionId) && promoDef(st, st.promotionId).style!== r.style) return false;
 if (e.star && isRetired(st, e.star)) return false; // 主役の選手が引退・死去した後は発生しない
 return true;
 }
@@ -1870,7 +2025,7 @@ if (res.notes.length) lines.push('（' + res.notes.join('、') + '）');
 if (c.setFlag) { if (!st.flags) st.flags = {}; st.flags[c.setFlag] = true; }
 // 選手の誘いに付いていく移籍（船木のバンクラス旗揚げなど。NPCの史実は変えず、プレイヤーだけが動く）
 if (c.followTo && PROMOS[c.followTo] && c.followTo!== st.promotionId && promoState(st, c.followTo)!== 'unfounded') {
-var fromName = PROMOS[st.promotionId]? PROMOS[st.promotionId].name: '';
+var fromName = promoDef(st, st.promotionId)? promoDef(st, st.promotionId).name: '';
 if (st.player.isChampion) vacateTitle(st);
 st.promotionId = c.followTo;
 st.mustTransfer = false;
@@ -1899,6 +2054,7 @@ if (!st.sceneQueue) st.sceneQueue = [];
 // （例：1999年1月に馬場が死去した後の善日本では、三沢光明が言葉を語る）。
 function leaderName(st, pid) {
 pid = pid || st.promotionId;
+if (pid === OWN_PID) return st.player.name; // 自分の団体の長は、自分自身
 var name = (g.PW_LEADERS || {})[pid];
 if (!name) return '団体の長';
 if (isRetired(st, name)) {
@@ -1915,7 +2071,7 @@ var t = String(raw || '');
 t = t.split('{leaderLine}').join((def.leaderLines && def.leaderLines[pid]) || def.leaderLineDefault || '');
 t = t.split('{leader}').join(leaderName(st, pid));
 t = t.split('{senpai}').join(senpaiNameOf(st, pid));
-t = t.split('{promo}').join(pid && PROMOS[pid]? PROMOS[pid].name: '');
+t = t.split('{promo}').join(pid && promoDef(st, pid)? promoDef(st, pid).name: '');
 t = t.split('{months}').join(ctx.months != null? String(ctx.months): '');
 t = t.split('{challenger}').join(ctx.challenger || '挑戦者');
 t = t.split('{young}').join(ctx.young || '若手');
@@ -2153,7 +2309,7 @@ var kind = 'normal';
 if (st.feud) kind = 'feud';
 var wasChamp = st.player.isChampion;
 var defense = wasChamp && kind === 'normal' && R() < 0.15;
-if (defense) { var droster = rosterOf(st, st.promotionId); if (droster.length) opp = weightedWrestler(droster, PROMOS[st.promotionId].style, st); }
+if (defense) { var droster = rosterOf(st, st.promotionId); if (droster.length) opp = weightedWrestler(droster, (promoDef(st, st.promotionId) || {}).style || 'ukei', st); }
 var res = resolveMatch(st, opp, kind, defense? { defense: true }: null);
 out.lines = res.lines; out.beats = res.beats; out.skeleton = res.skeleton;
 if (defense) {
@@ -2172,7 +2328,7 @@ consume(); break;
 }
 case 'title': {
 var tPid = titlePidOf(st); // フリーの挑戦先はブライド王座のみ
-var promo = PROMOS[tPid];
+var promo = promoDef(st, tPid);
 if (st.phase !== 'active') { out.lines = ['今は王座に挑戦できない。']; break; }
 if (st.player.injury > 0) { out.lines = ['怪我で欠場中だ。']; break;}
 if (st.player.isChampion) { out.lines = ['既に王者だ。防衛は通常の試合で回ってくる。']; break;}
@@ -2185,7 +2341,11 @@ break;
 } else if (st.player.fans < promo.titleGate) { out.lines = ['実績（人気）が足りない。ファン' + promo.titleGate + '人以上で挑戦権が得られる。（現在' + st.player.fans + '）']; break;}
 if (abs - st.player.lastTitleAbs < 9) { out.lines = ['王座戦の間隔が近すぎる。少し時間を置こう。']; break;}
 var champName = st.champions[tPid];
-var champ = champName? wrestlers().filter(function (w) { return w.name === champName;})[0]: null;
+var champ = null;
+if (champName) { // 王者は所属ロスター（設立団体の生成メンバー含む）から引く
+champ = rosterOf(st, tPid).filter(function (w) { return w.name === champName;})[0] ||
+wrestlers().filter(function (w) { return w.name === champName;})[0] || null;
+}
 var vacant =!champ;
 if (vacant) { // 空位の場合は王座決定戦：団体のエース格とベルトを争う
 var vroster = rosterOf(st, tPid);
@@ -2261,8 +2421,8 @@ dopp = droster2.filter(function (w) { return w.name === pm.oppName;})[0] || pick
 if (!dopp) { st.player.nextDefenseAbs = abs + 1; out.lines = ['挑戦者が決まらず、防衛戦は流れた。']; consume(); break;}
 var rd3 = resolveMatch(st, dopp, 'title', { defense: true });
 out.lines = rd3.lines; out.beats = rd3.beats; out.skeleton = rd3.skeleton;
-out.lines.splice(1, 0, '（' + PROMOS[dPid].title + '防衛戦――挑戦者は ' + dopp.name + '）');
-pushHistory(st, PROMOS[dPid].title + '防衛戦。対 ' + dopp.name + '、' + (rd3.win? '勝利し防衛': rd3.draw? '引き分けで防衛': '敗れて陥落') + '。');
+out.lines.splice(1, 0, '（' + (promoDef(st, dPid) || {}).title + '防衛戦――挑戦者は ' + dopp.name + '）');
+pushHistory(st, (promoDef(st, dPid) || {}).title + '防衛戦。対 ' + dopp.name + '、' + (rd3.win? '勝利し防衛': rd3.draw? '引き分けで防衛': '敗れて陥落') + '。');
 onDefenseResult(st, out, rd3, dopp, { countDraw: true });
 consume(); break;
 }
@@ -2270,7 +2430,7 @@ if (pm.kind === 'tournament') {
 // トーナメントの勝ち抜き戦（準決勝→決勝）。優勝はキャリアの記録に残る
 var tDef = PW_TOURNAMENTS[st.promotionId];
 var troster = rosterOf(st, st.promotionId);
-var topp = troster.filter(function (w) { return w.name === pm.oppName;})[0] || (troster.length? weightedWrestler(troster, PROMOS[st.promotionId].style, st): null);
+var topp = troster.filter(function (w) { return w.name === pm.oppName;})[0] || (troster.length? weightedWrestler(troster, (promoDef(st, st.promotionId) || {}).style || 'ukei', st): null);
 if (!topp ||!tDef) { st.tourney = null; out.lines = ['トーナメントは流れた。']; consume(); break;}
 var rt = resolveMatch(st, topp, 'tournament');
 out.lines = rt.lines; out.beats = rt.beats; out.skeleton = rt.skeleton;
@@ -2325,9 +2485,19 @@ out.lines = rs.lines; out.beats = rs.beats; out.skeleton = rs.skeleton;
 out.lines.push('（' + soff2.name + 'への参戦）');
 consume(); break;
 }
+case 'found': {
+// 新団体設立（第3弾）。所属が潰れた必須移籍の分岐では条件を問わず選べる
+if (st.ownPromo) { out.lines = ['既に自分の団体を持っている。']; break; }
+var fWaived = st.mustTransfer;
+if (st.phase !== 'active' && !fWaived) { out.lines = ['今は旗揚げできない。']; break; }
+if (st.pendingMandatory) { out.lines = ['指名された試合が残っている。まず、それを果たしてからだ。']; break; }
+if (!fWaived && !canFoundPromo(st)) { out.lines = [foundReqText(st)]; break; }
+foundPromotion(st, out, fWaived);
+consume(); break;
+}
 case 'transfer': {
 if (st.phase !== 'active' && !st.mustTransfer) { out.lines = ['今は移籍できない。']; break; }
-var dest = PROMOS[action.to];
+var dest = promoDef(st, action.to);
 if (!dest || action.to === st.promotionId) { out.lines = ['移籍先が不正だ。']; break;}
 if (transferablePromos(st).indexOf(action.to) < 0) {
 var pstate = promoState(st, action.to);
@@ -2341,7 +2511,7 @@ out.lines = ['実績（人気）が足りない。' + dest.name + 'への移籍�
 }
 if (!waived && abs - st.player.lastTransferAbs < 3) { out.lines = ['移籍の間隔が近すぎる。']; break;}
 if (st.player.isChampion) { vacateTitle(st); out.lines.push('王座を返上した。');}
-var from = PROMOS[st.promotionId];
+var from = promoDef(st, st.promotionId);
 var fromId = st.promotionId;
 if (st.player.acePromo === fromId) { // エースの座は移籍で失う。新しい団体ではまた登り直し
 st.player.acePromo = null;
@@ -2468,6 +2638,7 @@ effStats: effStats, phaseTagOf: phaseTagOf, brideFounded: brideFounded,
 answerQuiz: answerQuiz, declineBride: declineBride, declineStageOffer: declineStageOffer,
 rosterOf: rosterOf, effPromo: effPromo, isRetired: isRetired, orgPolicy: orgPolicy,
 promoState: promoState, joinablePromos: joinablePromos, transferablePromos: transferablePromos,
+promoDef: promoDef, canFoundPromo: canFoundPromo, foundReqText: foundReqText, ownPid: OWN_PID,
 playerAge: playerAge, composite: composite, dateStr: dateStr, dateStrM: dateStrM,
 setRng: function (fn) { R = fn;}
 };

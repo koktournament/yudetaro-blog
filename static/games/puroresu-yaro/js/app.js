@@ -18,7 +18,8 @@ function esc(s) { return String(s == null? '': s).replace(/[&<>"']/g, function (
 function save() { try { if (S) localStorage.setItem(SAVE_KEY, JSON.stringify(S));} catch (e) {}}
 function loadSave() { try { var raw = localStorage.getItem(SAVE_KEY); if (!raw) return null; var s = JSON.parse(raw); if (!s || s.version !== (window.PW_SAVE_VERSION || 2)) { clearSave(); return null;} return s;} catch (e) { return null;}}
 function clearSave() { try { localStorage.removeItem(SAVE_KEY);} catch (e) {}}
-function promo() { return S && S.promotionId? PW_PROMOTIONS[S.promotionId]: null;}
+function promo() { return S && S.promotionId? PWEngine.promoDef(S, S.promotionId): null;}
+function pdef(pid) { return S? (PWEngine.promoDef(S, pid) || PW_PROMOTIONS[pid] || null): PW_PROMOTIONS[pid] || null;}
 function fans(n) { return Number(n).toLocaleString('ja-JP');}
 function lineDiv(l) { return '<div class="line">' + esc(l) + '</div>';}
 function storyHTML(lines) { return '<div class="story">' + lines.map(lineDiv).join('') + '</div>';}
@@ -99,7 +100,7 @@ return '<div class="kv">' +
 '<div><span>行動力HP</span><span>' + PWEngine.hpNow(S) + ' / ' + PWEngine.hpMax(S) + '（練習で-10、休養で+50）</span></div>' +
 (p.genius? '<div><span>素質</span><b style="color:var(--accent2)">★ 天才の片鱗がある</b></div>': '') +
 (p.trait && PW_TRAITS[p.trait]? '<div><span>形質</span><b>' + esc(PW_TRAITS[p.trait].name) + '</b></div>': '') +
-(p.acePromo && PW_PROMOTIONS[p.acePromo]? '<div><span>肩書き</span><b style="color:var(--accent2)">⭐ ' + esc(PW_PROMOTIONS[p.acePromo].short) + 'のエース（団体の顔）</b></div>': '') +
+(p.acePromo && pdef(p.acePromo)? '<div><span>肩書き</span><b style="color:var(--accent2)">⭐ ' + esc(pdef(p.acePromo).short) + 'のエース（団体の顔）</b></div>': '') +
 '</div>';
 }
 function profileHTML() {
@@ -121,7 +122,7 @@ return '<div class="kv">' +
 ((p.stageWins || p.stageLosses)? '<div><span>各地の舞台</span><span>' + (p.stageWins || 0) + '勝 ' + (p.stageLosses || 0) + '敗</span></div>': '') +
 '<div><span>ピーク人気</span><span>ファン ' + fans(p.peakFans) + '人</span></div>' +
 '<div><span>怪我の回数</span><span>' + p.injuryCount + '回</span></div>' +
-(pr? '<div><span>' + esc(PW_PROMOTIONS[tPid].short) + 'の現王者</span><span>' + (champ === 'PLAYER'? '自分': esc(champ || '空位')) + '</span></div>': '') +
+(pr? '<div><span>' + esc((pdef(tPid) || {}).short || '') + 'の現王者</span><span>' + (champ === 'PLAYER'? '自分': esc(champ || '空位')) + '</span></div>': '') +
 (pr? '<div><span>王座挑戦の条件</span><span>ファン ' + fans(pr.titleGate) + '人' + (S.promotionId === 'free'? '＋ブライド2勝': '') + '</span></div>': '') +
 '</div>';
 }
@@ -177,6 +178,7 @@ if (!S.feud && S.promotionId!== 'free') h += '<button onclick="PWUI.panel(\'feud
 var vtOk = pr.style === 'ukei';
 if (vtOk) h += '<button onclick="PWUI.act({type:\'vt\'})">⚔ 異種格闘技戦（VT）<span class="sub">勝敗が全て。若手ほど失うものは少ない</span></button>';
 h += '<button onclick="PWUI.panel(\'transfer\')">移籍する<span class="sub">所属を変えれば、評価のされ方も変わる</span></button>';
+if (!S.ownPromo && PWEngine.canFoundPromo(S)) h += '<button class="gold" onclick="PWUI.act({type:\'found\'})">🏳 自分の団体を旗揚げする<span class="sub">実績を積んだ今なら、自分の旗を掲げられる</span></button>';
 h += '<button onclick="PWUI.act({type:\'rest\'})">休養する</button>';
 if (abs >= retireFrom) h += '<button class="ghost" onclick="PWUI.act({type:\'retire\'})">引退を表明する</button>';
 return h;
@@ -201,7 +203,7 @@ roster.map(function (w) { return '<button onclick="PWUI.act({type:\'feudStart\',
 }
 else if (ui.panel === 'transfer') {
 var transferRow = function (pid) {
-var d = PW_PROMOTIONS[pid];
+var d = pdef(pid);
 var okGate = transferOk(pid);
 var st8 = PWEngine.promoState(S, pid);
 var meta = st8 === 'unfounded'? '<span class="fail">まだ旗揚げされていない</span>': st8 === 'dissolved'? '<span class="fail">活動停止済み</span>': okGate? '<span class="pass">移籍可能</span>': '<span class="fail">実績不足（ファン' + fans(d.transferGate) + '人が目安）</span>';
@@ -209,17 +211,38 @@ return orgRowHTML(pid, meta, 'transfer');
 };
 h += '<div class="panel-head">移籍先を検討する</div>' +
 PW_PROMOTION_ORDER.filter(function (pid) { return pid!== S.promotionId && PW_PROMOTIONS[pid].playable;}).map(transferRow).join('') +
-(S.promotionId!== 'free'? transferRow('free'): ''); // フリーは順序表の外に別枠で出す
+(S.promotionId!== 'free'? transferRow('free'): '') + // フリーは順序表の外に別枠で出す
+(S.ownPromo && S.promotionId!== 'own'? transferRow('own'): '') + // 設立した自分の団体へ戻る道
+foundingHTML();
 }
 h += '<button class="ghost wide mt" onclick="PWUI.panel(\'main\')">← 戻る</button>';
 return h;
 }
 function transferOk(pid) {
-var p = S.player, d = PW_PROMOTIONS[pid];
+var p = S.player, d = pdef(pid);
+if (!d) return false;
 return PWEngine.transferablePromos(S).indexOf(pid) >= 0 && (S.mustTransfer || p.fans >= d.transferGate);
 }
+// 新団体設立の導線（移籍パネル内）。条件の進み具合を見せ、満たせばその場で旗揚げできる
+function foundingHTML() {
+if (!S || S.ownPromo || S.phase!== 'active') return '';
+var p = S.player;
+var careerM = S.debutAbs? ((S.date.y * 12 + S.date.m) - S.debutAbs): 0;
+var can = S.mustTransfer || PWEngine.canFoundPromo(S);
+var row = function (label, ok, now) { return '<div><span>' + label + '</span><span>' + (ok? '<span class="pass">達成</span>': '<span class="fail">' + now + '</span>') + '</span></div>'; };
+var h = '<div class="panel mt"><h2>🏳 自分の団体を旗揚げする</h2>' +
+'<p class="dim">他所の看板ではなく、自分の旗で戦う道。誰がついてくるかは、カリスマと実績が決める。</p>' +
+'<div class="kv">' +
+row('ファン8,000人以上の人気', p.fans >= 8000, '現在 ' + fans(p.fans) + '人') +
+row('デビュー8年以上のキャリア', careerM >= 96, '現在 ' + Math.floor(careerM / 12) + '年') +
+row('王座を獲った実績', (p.titlesWon || 0) >= 1, 'まだ王座がない') +
+'</div>' +
+(S.mustTransfer? '<p>所属を失った今は、条件を問わず旗揚げできる。</p>': '') +
+'<button class="gold wide mt" ' + (can? '': 'disabled') + ' onclick="PWUI.act({type:\'found\'})">自分の団体を旗揚げする</button></div>';
+return h;
+}
 function orgRowHTML(pid, metaHTML, mode) {
-var pr = PW_PROMOTIONS[pid];
+var pr = pdef(pid);
 return '<div class="org-row"><div class="org-main"><div class="o-name" style="color:' + pr.color + '">' + esc(pr.name) + '</div>' +
 '<div class="o-desc">' + esc(pr.desc) + '</div><div class="o-meta">' + metaHTML + '</div></div>' +
 '<button class="org-btn" onclick="PWUI.openOrg(\'' + pid + '\',\'' + mode + '\')">' + (mode === 'entry'? '入門を検討': '検討する') + '</button></div>';
@@ -244,7 +267,7 @@ return '<div class="r-row"><div class="r-head"><b>' + esc(w.name) + '</b>' + bad
 '<p class="dim">能力は現在の値。時代とともに覚醒したり、衰えたりする選手もいる。</p>';
 }
 function examineHTML() {
-var pid = ui.orgId, pr = PW_PROMOTIONS[pid];
+var pid = ui.orgId, pr = pdef(pid);
 var mode = ui.orgMode;
 var h = '<button class="ghost" onclick="PWUI.orgBack()">← 戻る</button>';
 h += '<div class="exam-card mt"><div class="exam-name" style="color:' + pr.color + '">' + esc(pr.name) + '</div>' +
@@ -297,7 +320,9 @@ h += '<div class="panel"><h2>世界の王座</h2><div class="roster-list">' +
 PW_PROMOTION_ORDER.filter(function (pid) { return PWEngine.promoState(S, pid)!== 'unfounded';}).map(function (pid) {
 var pr = PW_PROMOTIONS[pid], c = S.champions[pid];
 return '<div><span style="color:' + pr.color + '">' + esc(pr.short) + '</span><span>' + (PWEngine.promoState(S, pid) === 'dissolved'? '活動停止': c === 'PLAYER'? '🏆 ' + esc(S.player.name): esc(c || '空位')) + '</span></div>';
-}).join('') + '</div></div>';
+}).join('') +
+(S.ownPromo? '<div><span style="color:' + esc(pdef('own').color) + '">' + esc(pdef('own').short) + '</span><span>' + (S.champions.own === 'PLAYER'? '🏆 ' + esc(S.player.name): esc(S.champions.own || '空位')) + '</span></div>': '') +
+'</div></div>';
 h += '<div class="center"><button class="ghost" style="font-size:12px" onclick="PWUI.wipe()">セーブを消して最初から</button></div>';
 return h;
 }
@@ -501,7 +526,8 @@ btns = qq? qq.choices.map(function (c, i) { return '<button class="' + (i === 0?
 } else if (pop.type === 'mustTransfer') {
 title = esc((pop.notice && pop.notice.title) || '所属がなくなった');
 text = esc((pop.notice && pop.notice.text) || '所属団体が活動を終えた。次の所属先を選ばなければならない。');
-btns = '<button class="primary" onclick="PWUI.panel(\'transfer\')">移籍先を選ぶ</button>';
+btns = '<button class="primary" onclick="PWUI.panel(\'transfer\')">移籍先を選ぶ</button>' +
+(S.ownPromo? '': '<button onclick="PWUI.act({type:\'found\'})">🏳 自分の団体を旗揚げする</button>');
 } else if (pop.type === 'scout') {
 var sp = PW_PROMOTIONS[S.scout.promotionId];
 title = '📩 スカウトが来た';
@@ -619,6 +645,9 @@ if (S.player.reignDefenses === undefined) S.player.reignDefenses = 0; // 現在�
 if (S.player.youngRival === undefined) S.player.youngRival = null; // 王者を目標に掲げる若手
 if (S.player.youngChallenged === undefined) S.player.youngChallenged = false;
 if (S.player.retiredAsChamp === undefined) S.player.retiredAsChamp = false; // 王者のまま引退したか
+if (S.ownPromo === undefined) S.ownPromo = null; // プレイヤー設立団体（第3弾）
+if (!S.ownMembers) S.ownMembers = []; // 設立団体の生成メンバー
+if (!S.npcOverrides) S.npcOverrides = {}; // 史実より優先する所属上書き（ついてきた選手）
 }
 ui.screen = 'game'; resetUiForGame(); render();
 },
