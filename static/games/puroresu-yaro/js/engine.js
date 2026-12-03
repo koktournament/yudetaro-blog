@@ -831,11 +831,24 @@ var name = pick(finisherPool(st, kind || 'normal')[bt]);
 me.finishers.push({ name: name, tech: bt });
 return name;
 }
+// feedback 54件目：対抗戦のスタイル選択が使える必須試合かどうか。
+// 王道スタイル（真日本・善日本）の相手のときだけ、「貫く／合わせる」を選べる。
+function canChooseInterpromStyle(pm) {
+if (!pm || (pm.kind || 'interprom')!== 'interprom' ||!pm.oppPromo) return false;
+var d = PROMOS[pm.oppPromo];
+return !!(d && d.style === 'oudou');
+}
 function resolveMatch(st, opp, kind, opts) {
 opts = opts || {};
 var promo = promoDef(st, st.promotionId) || PROMOS.uwf;
 var style = (kind === 'vt' || kind === 'bride' || kind === 'stage')? 'ukei': promo.style;
 var axisWin = (kind === 'vt' || kind === 'bride' || kind === 'stage')? 1.0: promo.axisWin;
+// feedback 54件目：対抗戦で「相手に合わせる」を選んだ場合、総合力は王道の重みで
+// 両者を計算し直し、ファンの勝敗比重も王道寄り（内容重視）にする。
+// 相手の土俵で戦う分、試合の出来には小さなボーナスが付く（quality 側で加算）。
+var oppPromoDef54 = (kind === 'interprom' && opts.oppPromo)? PROMOS[opts.oppPromo]: null;
+var styleMatched = !!(oppPromoDef54 && oppPromoDef54.style === 'oudou' && opts.styleChoice === 'match');
+if (styleMatched) { style = 'oudou'; axisWin = oppPromoDef54.axisWin; }
 var me = st.player.stats, op = effStats(st, opp); // 相手の能力は時代変化を反映した現在値
 var myC = composite(me, style), opC = composite(op, style);
 var diff = myC - opC;
@@ -853,6 +866,7 @@ if (kind === 'title') quality += 8;
 if (kind === 'feud') quality += 8;
 if (kind === 'tournament') quality += 6; // トーナメントの勝ち抜き戦も注目度が高い
 if (kind === 'interprom') quality += 6;
+if (styleMatched) quality += 4; // feedback 54：相手の土俵に上がる分、出来が評価されやすい
 if (kind === 'bride') quality += 6; // 大舞台の注目度
 if (kind === 'stage') quality += (opts.qualityPlus || 5); // 参戦先の舞台の注目度
 if (kind === 'retirement') quality += 10;
@@ -1283,6 +1297,9 @@ function matchBeats(st, opp, kind, win, draw, quality, opts) {
 opts = opts || {};
 var me = st.player, my = me.name, op = opp.name;
 var style = (kind === 'vt' || kind === 'bride')? 'ukei': (promoDef(st, st.promotionId) || {}).style;
+// feedback 54件目：「相手に合わせる」を選んだ対抗戦では、実況の系統も王道に寄せる
+// （resolveMatch の総合力計算と一致させる）。
+if (kind === 'interprom' && opts.styleChoice === 'match' && opts.oppPromo && (PROMOS[opts.oppPromo] || {}).style === 'oudou') style = 'oudou';
 var fam = kind === 'vt' || kind === 'bride' || style === 'ukei'? 'shoot': style === 'death'? 'death': 'std';
 var F = BEAT_POOLS[fam];
 var pool = finisherPool(st, kind);
@@ -1338,6 +1355,19 @@ else if (kind === 'feud') introPool = BEAT_KIND.feudIntro;
 else if (kind === 'interprom') introPool = BEAT_KIND.interpromIntro;
 else if (kind === 'bride') introPool = BEAT_KIND.brideIntro;
 B.push(line(introPool, false));
+// feedback 54件目：スタイル選択を実況の導入に反映する（王道の相手のときだけ）
+if (kind === 'interprom' && opts.oppPromo && (PROMOS[opts.oppPromo] || {}).style === 'oudou' && opts.styleChoice) {
+var scIntro = opts.styleChoice === 'match'? [
+'{M}は相手の土俵に上がる。パワーと投げの、真っ向勝負だ。',
+'{M}は王道のスタイルに合わせにいった。力と技の正面衝突になる。',
+'「お前の土俵で戦ってやる」――{M}が王道の間合いを受けて立った。'
+]: [
+'{M}はUのスタイルを貫く構えだ。寝技と関節で、王道の土俵を崩しにいく。',
+'{M}は己のスタイルを曲げない。シュートの間合いで、{O}を仕留めにいく。',
+'「合わせる気はない」――{M}はUの戦い方で、真っ向からぶつかりにいった。'
+];
+B.push({ t: fill(pick(scIntro)), shake: false });
+}
 function ex(mine) { return line(mine? F.atk: F.def, false, mine? 'me': 'opp'); }
 // 得意技の見せ場：その選手の看板以外の得意技が、名前を呼ばれて飛び出す一拍。
 // 決め技（fin／opFin）とは別の技を使い、1試合に最大1回まで。
@@ -2655,10 +2685,12 @@ pushHistory(st, tDef.name + 'は' + (tStage >= 2? '決勝': '準決勝') + 'で 
 consume(); break;
 }
 var mopp = pickInterpromOpponent(st, pm.oppPromo) || genericOpponent(st, 'foreigner');
-var rm = resolveMatch(st, mopp, pm.kind || 'interprom', { fanMult: pm.fanMult });
+// feedback 54件目：王道の相手なら、選んだスタイルを試合計算へ渡す（選ばなければ「貫く」＝従来通り）
+var sc54 = canChooseInterpromStyle(pm)? (action.styleChoice === 'match'? 'match': 'ukei'): null;
+var rm = resolveMatch(st, mopp, pm.kind || 'interprom', { fanMult: pm.fanMult, oppPromo: pm.oppPromo, styleChoice: sc54 });
 out.lines = rm.lines; out.beats = rm.beats; out.skeleton = rm.skeleton;
 out.lines.push('（' + PROMOS[pm.oppPromo].name + 'との対抗戦・代表戦）');
-pushHistory(st, PROMOS[pm.oppPromo].name + 'との対抗戦（代表戦）。対 ' + mopp.name + '、' + (rm.win? '勝利': rm.draw? '引き分け': '敗北') + '。');
+pushHistory(st, PROMOS[pm.oppPromo].name + 'との対抗戦（代表戦）。対 ' + mopp.name + '、' + (rm.win? '勝利': rm.draw? '引き分け': '敗北') + '。' + (sc54 === 'match'? '（相手のスタイルに合わせた）': sc54 === 'ukei'? '（Uのスタイルを貫いた）': ''));
 consume(); break;
 }
 case 'bride': {
@@ -2868,6 +2900,7 @@ rosterOf: rosterOf, effPromo: effPromo, isRetired: isRetired, orgPolicy: orgPoli
 promoState: promoState, joinablePromos: joinablePromos, transferablePromos: transferablePromos,
 promoDef: promoDef, canFoundPromo: canFoundPromo, foundReqText: foundReqText, ownPid: OWN_PID,
 playerAge: playerAge, composite: composite, dateStr: dateStr, dateStrM: dateStrM,
+resolveMatch: resolveMatch, canChooseInterpromStyle: canChooseInterpromStyle,
 setRng: function (fn) { R = fn;}
 };
 g.PWEngine = PWEngine;

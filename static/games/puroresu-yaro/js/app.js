@@ -507,9 +507,17 @@ btns = '<button class="primary" onclick="PWUI.uwfSplit(\'rings\')">前田月明�
 '<button onclick="PWUI.uwfSplit(\'fujihara\')">藤腹喜明についていく（藤腹組）</button>';
 } else if (pop.type === 'mandatory') {
 var isDef = S.pendingMandatory && S.pendingMandatory.kind === 'defense';
+// feedback 54件目：王道スタイルの相手との対抗戦では、試合前にスタイルを選べる
+var ipChoice54 = !isDef && S.pendingMandatory && (S.pendingMandatory.kind || 'interprom') === 'interprom' && S.pendingMandatory.oppPromo && ((PW_PROMOTIONS[S.pendingMandatory.oppPromo] || {}).style === 'oudou');
 title = esc((pop.notice && pop.notice.title) || (isDef? '王座防衛戦――挑戦者の指名': '全面対抗戦――代表に選ばれた'));
 text = esc((pop.notice && pop.notice.text) || (isDef? '団体から防衛戦の指名が届いた。王座を持つ者である以上、この指名に断る道はない。': '団体の代表に選ばれた。団体の看板を背負う一戦だ。この指名に、断るという選択肢はない。'));
+if (ipChoice54) {
+text += '\n\n戦い方は選べる。Uのスタイルを貫けば、いつもの寝技・関節技の重みで勝負できる。相手に合わせれば、王道の土俵――パワーと投げが効く世界で戦うことになるが、試合の出来は評価されやすくなる。';
+btns = '<button class="primary" onclick="PWUI.act({type:\'mandatory\', styleChoice:\'ukei\'})">Uのスタイルを貫く</button>' +
+'<button onclick="PWUI.act({type:\'mandatory\', styleChoice:\'match\'})">相手に合わせる</button>';
+} else {
 btns = '<button class="primary" onclick="PWUI.act({type:\'mandatory\'})">' + (isDef? '防衛戦に出場する': '代表戦に出場する') + '</button>';
+}
 } else if (pop.type === 'brideOffer') {
 title = esc((pop.notice && pop.notice.title) || 'ブライドからの参戦オファー');
 text = esc((pop.notice && pop.notice.text) || '総合格闘技「ブライド」から、参戦のオファーが届いた。プロレスのリングとは違う、本物の強さだけが問われる舞台だ。このオファーは、断ることもできる。');
