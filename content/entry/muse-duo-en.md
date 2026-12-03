@@ -83,6 +83,12 @@ No idea if it helps anyone else, but there may be other people who want to switc
 
 After that, switching is just tapping a tab.
 
+## How you use it
+
+There is almost nothing to it. Sign in once in the Main tab and once in the Sub tab. From then on, every launch starts already signed in.
+
+Switching is just tapping a tab. Using one account never signs you out of the other, and unless you sign out yourself, you never have to sign in again.
+
 ## Notes
 
 - This is not an official app. It is an unofficial tool I made for myself. It has nothing to do with Muse (Meta).
