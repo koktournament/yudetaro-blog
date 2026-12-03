@@ -70,14 +70,14 @@ It looks like a detour, but I like that I can see everything inside. When a blac
 
 The source and the APK are public on GitHub.
 
-- Repository: https://github.com/koktournament/muse-duo
-- The APK is on the Releases page
+- Repository: [github.com/koktournament/muse-duo](https://github.com/koktournament/muse-duo)
+- The APK is on the [Releases page](https://github.com/koktournament/muse-duo/releases/tag/v1.0)
 
 No idea if it helps anyone else, but there may be other people who want to switch between multiple Muse accounts the same way.
 
 ## How to install
 
-1. Download the APK from GitHub Releases
+1. Download the APK from [GitHub Releases](https://github.com/koktournament/muse-duo/releases/tag/v1.0)
 2. Open the APK on your phone. If it asks for permission to install unknown apps, allow it for the app you opened the file with
 3. Open the app and sign in once in the Main tab and once in the Sub tab
 
