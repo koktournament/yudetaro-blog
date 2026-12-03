@@ -261,8 +261,9 @@ var badges = (w.ace? '<span class="badge plain">エース格</span>': '') +
 (champ === w.name? '<span class="badge gold">王者</span>': '') +
 (tag? '<span class="badge ' + (tag === '衰え'? 'phase-down': 'phase-up') + '">' + tag + '</span>': '');
 var stats = PW_STAT_KEYS.map(function (k) { return STAT_SHORT[k] + ' ' + es[k]; }).join('／');
+var sigs = (w.sigs && w.sigs.length)? '<div class="r-stats">得意技：' + w.sigs.map(function (s) { var d = (typeof PW_MOVE_DESCS !== 'undefined' && PW_MOVE_DESCS[s])? '（' + PW_MOVE_DESCS[s] + '）': ''; return esc(s) + d; }).join('、') + '</div>': '';
 return '<div class="r-row"><div class="r-head"><b>' + esc(w.name) + '</b>' + badges + '</div>' +
-'<div class="r-stats">' + stats + '</div></div>';
+'<div class="r-stats">' + stats + '</div>' + sigs + '</div>';
 }).join('') + '</div>' +
 '<p class="dim">能力は現在の値。時代とともに覚醒したり、衰えたりする選手もいる。</p>';
 }
@@ -628,6 +629,8 @@ if (S.player.brideWins === undefined) S.player.brideWins = 0; // ブライド参
 if (S.player.brideLosses === undefined) S.player.brideLosses = 0;
 if (S.player.lastBrideAbs == null) S.player.lastBrideAbs = -99;
 if (S.player.lastBrideOfferAbs == null) S.player.lastBrideOfferAbs = -99;
+if (S.player.finishers === undefined) S.player.finishers = null; // 主人公の決め技（初試合でエンジンが補完）
+if (S.player.seenMoves === undefined) S.player.seenMoves = {}; // 技の説明を見た記録（feedback 53件目。キャリア内で技ごとに初回だけ説明が出る）
 if (S.player.trait === undefined) S.player.trait = null; // デビュー3年目の問いかけで定まる形質
 if (S.player.acePromo === undefined) S.player.acePromo = null; // 団体のエース
 if (!S.player.aceBeaten) S.player.aceBeaten = {}; // 各団体のエース格を破った記録

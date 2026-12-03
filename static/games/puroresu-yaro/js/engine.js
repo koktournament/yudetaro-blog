@@ -445,6 +445,7 @@ vtWins: 0, vtLosses: 0, injuryCount: 0, injury: 0, // injury: 残り旬
 brideWins: 0, brideLosses: 0, lastBrideAbs: -99, lastBrideOfferAbs: -99, // ブライド参戦の記録と間隔
 stageWins: 0, stageLosses: 0, lastStageOfferAbs: -99, lastStageAbs: -99, lastOomisokaY: 0, // 各地の舞台への参戦の記録と間隔／大晦日に出場した年
 tourneyWins: {}, // トーナメント優勝の記録（大会名→回数）。王座とは別のキャリアの節目
+finishers: null, // 主人公の決め技（[{name, tech}]。先頭が看板技。デビュー時に決まり、成長で増える）
 trait: null, // デビュー3年目の問いかけで定まる形質（jissen/nekkyo/champion）
 acePromo: null, aceBeaten: {}, // 団体のエース（到達した団体ID／各団体のエース格を破った記録）
 nextDefenseAbs: null, lastChallenger: null, reignDefenses: 0, // 強制防衛戦の予定月（abs）／前回の挑戦者／現在の王座での防衛数
@@ -772,6 +773,64 @@ var best = 'pow', bv = 0;
 ['stand', 'throw', 'ground', 'pow', 'spd'].forEach(function (k) { if (stats[k] > bv) { bv = stats[k]; best = k;}});
 return best;
 }
+// ---------- 選手ごとの得意技（feedback 51件目） ----------
+// 固定選手は wrestlers.js の sigs（看板技が先頭）を持つ。持たない相手
+// （無名の新人・外国人選手、設立団体の生成メンバー）は null を返し、
+// 実況側は従来のスタイル別プールにフォールバックする。
+function sigsOf(w) {
+return (w && w.sigs && w.sigs.length)? w.sigs: null;
+}
+// ---------- 決め台詞コール（feedback 52件目） ----------
+// 看板技が見せ場・決着で決まる場面に流れる、その選手だけの実況コール。
+// 固定選手は wrestlers.js の call（PW_CALLS）を持つ。持たない相手は null。
+function callOf(w) {
+return (w && w.call)? w.call: null;
+}
+// ---------- 技の説明（feedback 53件目） ----------
+// 技名から一言説明を引く（wrestlers.js の PW_MOVE_DESCS）。無い技は null。
+function moveDescOf(name) {
+return (typeof PW_MOVE_DESCS !== 'undefined' && PW_MOVE_DESCS[name])? PW_MOVE_DESCS[name]: null;
+}
+// 主人公のコールは書き下ろしではなく、形質→得意技術の順で型から作る。
+function playerCall(st, finName) {
+var me = st.player;
+if (!me.finishers ||!me.finishers.length) return null;
+var tech = me.finishers[0].tech;
+var T = {
+jissen: '{F}！　求道者の一手が、今極まる！',
+nekkyo: '{F}！　会場の熱が爆発する！',
+champion: '{F}！　頂点を獲る男の必殺技！'
+};
+var K = {
+ground: '{F}！　必殺の関節技が炸裂する！',
+stand: '{F}！　必殺の打撃が炸裂する！',
+throw: '{F}！　必殺の投げが炸裂する！',
+pow: '{F}！　必殺のパワーが炸裂する！',
+spd: '{F}！　必殺のスピードが炸裂する！'
+};
+var t = (me.trait && T[me.trait]) || K[tech] || K.ground;
+return t.split('{F}').join(finName).split('{M}').join(me.name);
+}
+// 主人公の決め技：デビュー時（最初の試合）に、所属スタイル×最も高い技術の
+// プールから1つ決めて固定する。旧セーブ（フィールドなし）でも最初の試合で補完される。
+function ensureFinishers(st, kind) {
+var me = st.player;
+if (me.finishers && me.finishers.length) return;
+var tech = bestTech(me.stats);
+me.finishers = [{ name: pick(finisherPool(st, kind || 'normal')[tech]), tech: tech }];
+}
+// 技術の成長で得意分野が変わったら、新しい決め技が武器に加わる（最大3つまで）。
+// 追加された技名を返す（なければ null）。
+function checkFinisherGrowth(st, kind) {
+var me = st.player;
+if (!me.finishers ||!me.finishers.length || me.finishers.length >= 3) return null;
+var bt = bestTech(me.stats);
+for (var i = 0; i < me.finishers.length; i++) if (me.finishers[i].tech === bt) return null;
+if (me.stats[bt] < 72) return null; // 本物の得意分野と呼べる伸びがあったときだけ
+var name = pick(finisherPool(st, kind || 'normal')[bt]);
+me.finishers.push({ name: name, tech: bt });
+return name;
+}
 function resolveMatch(st, opp, kind, opts) {
 opts = opts || {};
 var promo = promoDef(st, st.promotionId) || PROMOS.uwf;
@@ -844,11 +903,15 @@ fireScene(st, null, 'injury', { ctx: { months: inj } });
 }
 // v1.4：プロレス脳は試合を重ねると伸びる（天井突破は試合のみ。引退試合は対象外）
 var brainGain = kind === 'retirement'? 0: growBrainByMatch(st);
+// 主人公の決め技の固定（初試合で決定）と、成長による新しい決め技の追加
+ensureFinishers(st, kind);
+var newFin = kind === 'retirement'? null: checkFinisherGrowth(st, kind);
 var beats = matchBeats(st, opp, kind, win, draw, quality, opts);
 beats.push({ t: '試合の出来：' + qualityLabel(quality) + '（' + quality + '）', shake: false });
 if (delta > 0) beats.push({ t: 'ファン +' + delta + '（現在 ' + st.player.fans + '）', shake: false });
 else if (delta < 0) beats.push({ t: 'ファン ' + delta + '（現在 ' + st.player.fans + '）', shake: false });
 if (brainGain > 0) beats.push({ t: '試合の経験が、プロレス脳を磨いた。（プロレス脳 +' + brainGain + '）', shake: false });
+if (newFin) beats.push({ t: '戦いの中で手応えを掴んだ。新しい決め技「' + newFin + '」が、' + st.player.name + 'の武器に加わった。', shake: false });
 if (inj > 0) beats.push({ t: '⚠ 試合で負傷した。全治約' + inj + 'ヶ月。欠場に入る。', shake: false });
 var lines = beats.map(function (b) { return b.t; });
 return { win: win, draw: draw, quality: quality, fanDelta: delta, injury: inj, lines: lines, beats: beats, brainGain: brainGain, opponent: opp.name, skeleton: beats.skeleton || 'standard'};
@@ -1223,27 +1286,45 @@ var style = (kind === 'vt' || kind === 'bride')? 'ukei': (promoDef(st, st.promot
 var fam = kind === 'vt' || kind === 'bride' || style === 'ukei'? 'shoot': style === 'death'? 'death': 'std';
 var F = BEAT_POOLS[fam];
 var pool = finisherPool(st, kind);
-var fin = pick(pool[bestTech(me.stats)]);
-var opFin = pick(pool[bestTech(effStats(st, opp))]);
-function mv() { return pick(pool[pick(['stand', 'throw', 'ground', 'pow', 'spd'])]); }
-function fill(t) {
+// 得意技（feedback 51件目）：自分の決め技は固定された看板技（finishers[0]）を優先し、
+// 相手の決め技はその選手の sigs を優先する。どちらも無ければ従来プールから引く。
+// 1試合の中で同じ技名が何度も出ないよう、使った技は usedMoves に記録して避ける。
+var mySigs = (me.finishers || []).map(function (f) { return f.name; });
+var oSigs = sigsOf(opp) || [];
+var usedMoves = {};
+function pickMove(list, avoidUsed) {
+if (!list ||!list.length) return null;
+for (var mi = 0; mi < 5; mi++) { var mc = pick(list); if (!avoidUsed ||!usedMoves[mc]) { usedMoves[mc] = true; return mc; } }
+return null;
+}
+var fin = mySigs.length? (R() < 0.72? mySigs[0]: pickMove(mySigs, true) || mySigs[0]): pick(pool[bestTech(me.stats)]);
+if (fin) usedMoves[fin] = true;
+var opFin = oSigs.length? (R() < 0.72? oSigs[0]: pickMove(oSigs, true) || oSigs[0]): pick(pool[bestTech(effStats(st, opp))]);
+if (opFin) usedMoves[opFin] = true;
+function mv(side) {
+var sigs = side === 'me'? mySigs: side === 'opp'? oSigs: null;
+if (sigs && sigs.length && R() < 0.38) { var sm = pickMove(sigs, true); if (sm) return sm; }
+var gm = pickMove(pool[pick(['stand', 'throw', 'ground', 'pow', 'spd'])], true);
+return gm || pick(pool[pick(['stand', 'throw', 'ground', 'pow', 'spd'])]);
+}
+function fill(t, side) {
 var s = String(t).split('{M}').join(my).split('{O}').join(op)
 .split('{F}').join(fin).split('{G}').join(opFin)
 .split('{T}').join((promoDef(st, st.promotionId) || {}).title || '王座');
-while (s.indexOf('{W}') >= 0) s = s.replace('{W}', mv());
+while (s.indexOf('{W}') >= 0) s = s.replace('{W}', mv(side));
 return s;
 }
 if (!st.recentBeats) st.recentBeats = [];
 var usedHere = {};
-function take(p) {
+function take(p, side) {
 if (!p ||!p.length) return '';
 var txt = '', tries = 0;
-do { txt = fill(pick(p)); tries++; }
+do { txt = fill(pick(p), side); tries++; }
 while (tries < 7 && (usedHere[txt] || st.recentBeats.indexOf(txt) >= 0));
 usedHere[txt] = true;
 return txt;
 }
-function line(p, shake) { return { t: take(p), shake:!!shake }; }
+function line(p, shake, side) { return { t: take(p, side), shake:!!shake }; }
 // 骨格の選択（実力差は勝敗決定と同じ総合力で測る。王座戦の補正も合わせる）
 var diff = composite(me.stats, style) - composite(effStats(st, opp), style);
 if (kind === 'title') diff -= 7;
@@ -1257,7 +1338,93 @@ else if (kind === 'feud') introPool = BEAT_KIND.feudIntro;
 else if (kind === 'interprom') introPool = BEAT_KIND.interpromIntro;
 else if (kind === 'bride') introPool = BEAT_KIND.brideIntro;
 B.push(line(introPool, false));
-function ex(mine) { return line(mine? F.atk: F.def, false); }
+function ex(mine) { return line(mine? F.atk: F.def, false, mine? 'me': 'opp'); }
+// 得意技の見せ場：その選手の看板以外の得意技が、名前を呼ばれて飛び出す一拍。
+// 決め技（fin／opFin）とは別の技を使い、1試合に最大1回まで。
+var SIG_SHOW_ME = [
+'{M}の得意技、{S}！　{O}の体が大きく泳いだ。',
+'ここで{M}の得意技、{S}が出た！　会場のボルテージが跳ね上がる。',
+'{M}が得意の{S}を叩き込んだ。{O}の表情が歪む。'];
+var SIG_SHOW_OPP = [
+'{O}の得意技、{S}！　{M}は紙一重でしのいだ。',
+'ここで{O}の得意技、{S}が出た！　{M}の体が大きくぐらついた。',
+'{O}が得意の{S}を叩き込んだ。{M}の表情が歪む。'];
+// 決め台詞コール（feedback 52件目）：看板技（sigs／finishers の先頭）が
+// この試合の決め技になっているとき、見せ場か決着のどちらかで、その選手の
+// コールを1回だけ主役として流す。中盤の通常の攻防では流さない。
+// feedback 53件目：コールは指定文を核に、前振りと余韻の一文で膨らませる。
+// 前振り・余韻は場面（見せ場／決着）でプールを分け、核の文そのものは変えない。
+var CALL_LEAD_SHOW = [
+'会場の視線が、一気に集まった。',
+'空気が変わった。誰もが「来る」と分かった。',
+'客席がざわついた。あの構えだ。',
+'リングの空気が、一瞬で張り詰めた。'];
+var CALL_LEAD_FINISH = [
+'決着の時が来た。',
+'もう逃げ場はない。',
+'全てを終わらせる一手が、来る。',
+'リング中央、逃げ場のない距離で――。'];
+var CALL_AFTER_SHOW = [
+'会場のボルテージが跳ね上がった。',
+'客席から、大きなどよめきが漏れた。',
+'場内に重い音が響き、ざわめきが広がった。'];
+var CALL_AFTER_FINISH = [
+'会場は一瞬、静まり返った。',
+'客席が息を呑んだ。',
+'誰もが、終わりを悟った。',
+'リングに、ピンと張った沈黙が落ちた。'];
+function pushWrap(pool) {
+for (var wi = 0; wi < 4; wi++) {
+var wt = pick(pool);
+if (!usedHere[wt] && st.recentBeats.indexOf(wt) < 0) { usedHere[wt] = true; B.push({ t: wt, shake: false }); return true; }
+}
+return false;
+}
+var callDone = { me: false, opp: false };
+function fireCall(mine, phase) {
+var key = mine? 'me': 'opp';
+if (callDone[key]) return false;
+var isSig = mine? (mySigs.length && fin === mySigs[0]): (oSigs.length && opFin === oSigs[0]);
+if (!isSig) return false;
+var c = mine? playerCall(st, fin): callOf(opp);
+if (!c) return false;
+callDone[key] = true;
+if (usedHere[c] || st.recentBeats.indexOf(c) >= 0) return false;
+usedHere[c] = true;
+if (R() < 0.65) pushWrap(phase === 'finish'? CALL_LEAD_FINISH: CALL_LEAD_SHOW);
+B.push({ t: c, shake: true });
+if (R() < 0.55) pushWrap(phase === 'finish'? CALL_AFTER_FINISH: CALL_AFTER_SHOW);
+return true;
+}
+// 技の説明（feedback 53件目）：看板技が決着になったとき、そのキャリアで
+// その技の説明がまだ出ていなければ、決着の直後に一言だけ添える。
+// 見た技は st.player.seenMoves に記録し、キャリア内で技ごとに初回限定。
+function finishDesc() {
+if (draw) return;
+var move = win? fin: opFin;
+var isSig = win? (mySigs.length && fin === mySigs[0]): (oSigs.length && opFin === oSigs[0]);
+if (!isSig || !move) return;
+var d = moveDescOf(move);
+if (!d) return;
+if (!st.player.seenMoves) st.player.seenMoves = {};
+if (st.player.seenMoves[move]) return;
+st.player.seenMoves[move] = true;
+B.push({ t: move + '――' + d + '。', shake: false });
+}
+var showcaseUsed = false;
+function showcase(mine) {
+if (showcaseUsed) return;
+var sigs = mine? mySigs: oSigs;
+if (!sigs.length) return;
+if (R() < 0.5 && fireCall(mine, 'show')) { showcaseUsed = true; return; }
+var s = pickMove(sigs, true);
+if (!s) return;
+var t = pick(mine? SIG_SHOW_ME: SIG_SHOW_OPP).split('{M}').join(my).split('{O}').join(op).split('{S}').join(s);
+if (usedHere[t] || st.recentBeats.indexOf(t) >= 0) return;
+usedHere[t] = true;
+showcaseUsed = true;
+B.push({ t: t, shake: true });
+}
 function exchanges(n) { var first = R() < 0.5; for (var i = 0; i < n; i++) B.push(ex((i % 2 === 0) === first)); }
 function climax() { B.push(line(win? F.climaxWin: F.climaxLose, true)); }
 function finish() {
@@ -1269,7 +1436,9 @@ else if (kind === 'feud') p = win? BEAT_KIND.feudFinishWin: BEAT_KIND.feudFinish
 else if (kind === 'retirement') p = win? BEAT_KIND.retireFinishWin: BEAT_KIND.retireFinishLose;
 else if ((kind === 'vt' || kind === 'bride') && win) p = BEAT_KIND.vtFinishWin;
 else p = win? F.finishWin: F.finishLose;
+if (!draw) fireCall(win, 'finish'); // 勝者の看板技が決め手なら、決着の直前にコールを主役にする
 B.push(line(p,!draw));
+finishDesc(); // 看板技が決着なら、初回だけ技の説明を添える（feedback 53件目）
 }
 if (skel === 'squash') { // 秒殺・圧勝：支配の文＋攻め1本＋決着
 B.push(line(win? F.squashWin: F.squashLose, false));
@@ -1277,7 +1446,9 @@ B.push(ex(win));
 finish();
 } else if (skel === 'quick') { // シュートの早い一本
 B.push(ex(win));
+fireCall(win, 'finish');
 B.push(line(win? F.quickWin: F.quickLose, true));
+finishDesc();
 } else if (skel === 'sudden') { // あっけない決着：山場なしにふっと終わる
 exchanges(ri(1, 2));
 B.push(line(win? F.suddenWin: F.suddenLose, true));
@@ -1288,6 +1459,7 @@ climax();
 finish();
 } else if (skel === 'peaks') { // 山場連続：両者の決め技が何度も返される
 exchanges(2);
+if (R() < 0.5) showcase(R() < 0.5);
 B.push(line(F.climaxLose, true));
 B.push(ex(win));
 B.push(line(F.climaxWin, true));
@@ -1303,6 +1475,7 @@ finish();
 } else if (skel === 'long') { // シュートの長いグラウンド戦
 B.push(line(F.grind, false));
 exchanges(2);
+if (R() < 0.5) showcase(R() < 0.5);
 B.push(line(F.grind, false));
 B.push(ex(win));
 if (!draw) climax();
@@ -1310,6 +1483,7 @@ finish();
 } else { // standard
 var nEx = quality >= 85? 5: quality >= 70? 4: quality >= 50? 3: 2;
 exchanges(nEx);
+if (R() < 0.55) showcase(R() < 0.5);
 if (!draw) climax();
 finish();
 }
