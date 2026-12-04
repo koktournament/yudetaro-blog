@@ -120,6 +120,7 @@ return '<div class="kv">' +
 '<div><span>VT戦績</span><span>' + p.vtWins + '勝 ' + p.vtLosses + '敗</span></div>' +
 ((p.brideWins || p.brideLosses)? '<div><span>ブライド戦績</span><span>' + (p.brideWins || 0) + '勝 ' + (p.brideLosses || 0) + '敗</span></div>': '') +
 ((p.stageWins || p.stageLosses)? '<div><span>各地の舞台</span><span>' + (p.stageWins || 0) + '勝 ' + (p.stageLosses || 0) + '敗</span></div>': '') +
+((p.contendersWins || p.contendersLosses || p.contendersDraws)? '<div><span>コンテンダーズ</span><span>' + (p.contendersWins || 0) + '勝 ' + (p.contendersLosses || 0) + '敗 ' + (p.contendersDraws || 0) + '分</span></div>': '') +
 '<div><span>ピーク人気</span><span>ファン ' + fans(p.peakFans) + '人</span></div>' +
 '<div><span>怪我の回数</span><span>' + p.injuryCount + '回</span></div>' +
 (pr? '<div><span>' + esc((pdef(tPid) || {}).short || '') + 'の現王者</span><span>' + (champ === 'PLAYER'? '自分': esc(champ || '空位')) + '</span></div>': '') +
@@ -646,6 +647,11 @@ if (S.pendingBrideOffer === undefined) S.pendingBrideOffer = false; // ブライ
 if (S.pendingStageOffer === undefined) S.pendingStageOffer = null; // 各地の舞台への参戦オファー
 if (S.player.stageWins === undefined) S.player.stageWins = 0; // 各地の舞台への参戦の記録
 if (S.player.stageLosses === undefined) S.player.stageLosses = 0;
+if (S.player.contendersWins === undefined) S.player.contendersWins = 0; // コンテンダーズの戦績（feedback 55件目）
+if (S.player.contendersLosses === undefined) S.player.contendersLosses = 0;
+if (S.player.contendersDraws === undefined) S.player.contendersDraws = 0;
+if (S.player.lastContendersOfferAbs == null) S.player.lastContendersOfferAbs = -99;
+if (S.player.lastContendersAbs == null) S.player.lastContendersAbs = -99;
 if (S.player.lastStageOfferAbs == null) S.player.lastStageOfferAbs = -99;
 if (S.player.lastStageAbs == null) S.player.lastStageAbs = -99;
 if (S.player.lastOomisokaY == null) S.player.lastOomisokaY = 0;

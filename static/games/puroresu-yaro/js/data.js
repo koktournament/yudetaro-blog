@@ -273,7 +273,11 @@ var PW_STAGES = {
   ufo:      { name: 'ユーフォー', from: { y: 2002, m: 1 }, to: { y: 2003, m: 12 }, fanMult: 6, gate: 1500, weight: 12, opp: 'bride' },
   heroz:    { name: "HERO'Z", from: { y: 2005, m: 1 }, to: { y: 2007, m: 12 }, fanMult: 7, gate: 2000, weight: 14, opp: 'bride' },
   ufs:      { name: 'UFS', from: { y: 2000, m: 1 }, fanMult: 10, gate: 4000, weight: 5, opp: 'brideTop' },
-  oomisoka: { name: '大晦日の大舞台', fanMult: 10, gate: 0, weight: 0, opp: 'brideTop' }
+  oomisoka: { name: '大晦日の大舞台', fanMult: 10, gate: 0, weight: 0, opp: 'brideTop' },
+  // feedback 55件目：宇野薫プロデュース「THE CONTENDERS」（1999〜2003）。
+  // 団体・ジム横断の中立イベントで、打撃なしのグラップリング専門大会。
+  // 招待は rollContendersOffer が専用に扱う（汎用の舞台抽選には混ぜない）。
+  contenders: { name: 'コンテンダーズ', from: { y: 1999, m: 1 }, to: { y: 2003, m: 12 }, fanMult: 4, gate: 0, weight: 0, opp: 'grapplers' }
 };
 
 // ---------- 主人公への問いかけ（デビュー3年目）と形質 ----------

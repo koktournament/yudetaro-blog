@@ -444,6 +444,7 @@ titlesWon: 0, titleDefenses: 0, isChampion: false,
 vtWins: 0, vtLosses: 0, injuryCount: 0, injury: 0, // injury: 残り旬
 brideWins: 0, brideLosses: 0, lastBrideAbs: -99, lastBrideOfferAbs: -99, // ブライド参戦の記録と間隔
 stageWins: 0, stageLosses: 0, lastStageOfferAbs: -99, lastStageAbs: -99, lastOomisokaY: 0, // 各地の舞台への参戦の記録と間隔／大晦日に出場した年
+contendersWins: 0, contendersLosses: 0, contendersDraws: 0, lastContendersOfferAbs: -99, lastContendersAbs: -99, // コンテンダーズ（feedback 55件目）の戦績と間隔
 tourneyWins: {}, // トーナメント優勝の記録（大会名→回数）。王座とは別のキャリアの節目
 finishers: null, // 主人公の決め技（[{name, tech}]。先頭が看板技。デビュー時に決まり、成長で増える）
 trait: null, // デビュー3年目の問いかけで定まる形質（jissen/nekkyo/champion）
@@ -569,12 +570,25 @@ monthRollover(st, out);
 // 怪我の回復
 if (st.player.injury > 0) st.player.injury--;
 }
+// トーナメント改名（feedback 55件目）に伴う、旧セーブの優勝記録のキー移行
+var TOURNEY_RENAME_55 = { 'コンテンダーズ': 'メガバトル・トーナメント', '最強決定トーナメント': '1億円トーナメント', '挑戦者決定トーナメント': 'ネオブラッド・トーナメント' };
 // 第2弾で増えた状態（フラグ・トーナメント・優勝記録）を、旧セーブでも欠けていれば補う
 function ensureNewState(st) {
 if (!st.flags) st.flags = {};
 if (st.tourney === undefined) st.tourney = null;
 if (!st.tourneyDone) st.tourneyDone = {};
 if (!st.player.tourneyWins) st.player.tourneyWins = {};
+for (var rk in TOURNEY_RENAME_55) { // 改名した大会の優勝記録は、新しい大会名へ引き継ぐ
+if (st.player.tourneyWins[rk]) {
+st.player.tourneyWins[TOURNEY_RENAME_55[rk]] = (st.player.tourneyWins[TOURNEY_RENAME_55[rk]] || 0) + st.player.tourneyWins[rk];
+delete st.player.tourneyWins[rk];
+}
+}
+if (st.player.contendersWins == null) st.player.contendersWins = 0;
+if (st.player.contendersLosses == null) st.player.contendersLosses = 0;
+if (st.player.contendersDraws == null) st.player.contendersDraws = 0;
+if (st.player.lastContendersOfferAbs == null) st.player.lastContendersOfferAbs = -99;
+if (st.player.lastContendersAbs == null) st.player.lastContendersAbs = -99;
 if (st.ownPromo === undefined) st.ownPromo = null; // プレイヤー設立団体（第3弾。新フィールドなしの旧セーブでは未設立として扱う）
 if (!st.ownMembers) st.ownMembers = [];
 if (!st.npcOverrides) st.npcOverrides = {};
@@ -605,6 +619,7 @@ checkInterprom95(st, out);
 // ブライド参戦オファー／デビュー3年目の問いかけ／エース到達の判定
 rollBrideOffer(st, out);
 rollStageOffer(st, out); // 各地の舞台への参戦オファー（フリーの命綱・大晦日）
+rollContendersOffer(st, out); // コンテンダーズへの招待（1999〜2003・グラップリング。feedback 55件目）
 checkQuiz(st, out);
 checkAce(st, out);
 // 強制防衛戦の指名／王者を目標にする若手の台頭／年末の年間表彰
@@ -705,7 +720,10 @@ ukei: { ground:.26, stand:.22, throw:.10, sta:.16, spd:.06, pow:.10, dur:.10},
 death: { dur:.24, pow:.20, stand:.14, spd:.14, throw:.10, sta:.12, ground:.06},
 indie: { spd:.22, throw:.18, stand:.14, ground:.12, sta:.14, pow:.10, dur:.10},
 lucha: { spd:.28, throw:.20, stand:.10, ground:.14, sta:.16, pow:.06, dur:.06},
-america: { pow:.26, stand:.18, throw:.14, spd:.12, sta:.12, dur:.10, cha:.08}
+america: { pow:.26, stand:.18, throw:.14, spd:.12, sta:.12, dur:.10, cha:.08},
+// feedback 55件目：コンテンダーズのグラップリングルール。打撃（立ち技）は一切
+// 勝敗に関与せず、寝技が主役。投げ・体力まわりが脇を固める。
+grappling: { ground:.44, throw:.12, sta:.16, dur:.12, spd:.08, pow:.08}
 };
 function composite(stats, style) {
 var w = STYLE_WEIGHTS[style] || STYLE_WEIGHTS.oudou, sum = 0, k;
@@ -734,6 +752,15 @@ throw: ['巴投げ', '背負い投げ', 'スープレックス', 'タックル']
 ground: ['腕ひしぎ十字固め', '三角絞め', 'アキレス腱固め', '裸絞め', 'ヒールホールド', '膝十字固め'],
 pow: ['タックル', 'パウンド', 'グラウンドの膝蹴り'],
 spd: ['タックル', 'ヒールホールド', '飛びつき腕ひしぎ十字固め']
+},
+// feedback 55件目：グラップリングでは、どの技術系統から引いても決め技は
+// 関節・絞めだけになるよう、全キーにサブミッションだけを置く。
+grappling: {
+stand: ['腕ひしぎ十字固め', '三角絞め', '裸絞め', 'ギロチンチョーク'],
+throw: ['腕ひしぎ十字固め', 'キムラロック', '三角絞め', '脇固め'],
+ground: ['腕ひしぎ十字固め', '三角絞め', '裸絞め', 'ヒールホールド', 'アキレス腱固め', '膝十字固め', 'アンクルホールド', 'ギロチンチョーク', 'キムラロック', '脇固め', 'スリーパーホールド', '逆エビ固め'],
+pow: ['スリーパーホールド', '裸絞め', '脇固め', '腕ひしぎ十字固め'],
+spd: ['飛びつき腕ひしぎ十字固め', '三角絞め', 'ヒールホールド', '腕ひしぎ十字固め']
 },
 death: {
 stand: ['エルボー・スマッシュ', 'ラリアット', 'イス攻撃', '有刺鉄線バット'],
@@ -765,6 +792,7 @@ spd: ['ドロップキック', '丸め込み', 'フライングボディアタ�
 }
 };
 function finisherPool(st, kind) {
+if (kind === 'grappling') return FINISHERS_BY_STYLE.grappling;
 var style = (kind === 'vt' || kind === 'bride')? 'ukei': (promoDef(st, st.promotionId) || {}).style;
 return FINISHERS_BY_STYLE[style] || FINISHERS_BY_STYLE.oudou;
 }
@@ -779,6 +807,31 @@ return best;
 // 実況側は従来のスタイル別プールにフォールバックする。
 function sigsOf(w) {
 return (w && w.sigs && w.sigs.length)? w.sigs: null;
+}
+// ---------- グラップリング（コンテンダーズ）の技の分類（feedback 55件目） ----------
+// コンテンダーズは打撃のないグラップリング専門の大会。決着は関節・絞めのみで、
+// 実況にも打撃を表す文・技を一切出さない。技名の分類はここで一元管理する。
+var SUBMISSION_MOVES = {};
+['腕ひしぎ十字固め', '飛びつき腕ひしぎ十字固め', '脇固め', '藤原アームバー', 'キムラロック', 'キーロック',
+'アンクルホールド', 'ヒールホールド', 'アキレス腱固め', '膝十字固め', 'サカタロック', 'サンボの複合関節技',
+'三角絞め', '裸絞め', 'スリーパーホールド', 'ギロチンチョーク', 'アナコンダチョーク', 'スピニングチョーク',
+'ドラゴンスリーパー', 'STF', '足4の字固め', '足四の字固め', 'サソリ固め', 'ストレッチプラム', '逆エビ固め', 'TKシザース'
+].forEach(function (n) { SUBMISSION_MOVES[n] = true; });
+function isSubmissionMove(name) { return!!SUBMISSION_MOVES[name]; }
+// 投げは決着にはしないが、ポイント要素として攻防（{W}）には出してよい
+var GRAPPLE_THROW_MOVES = {};
+['巴投げ', '背負い投げ', 'スープレックス', '豪快なスープレックス', 'ジャーマンスープレックス', 'ドラゴンスープレックス',
+'ハーフネルソン・スープレックス', 'ベリトゥベリー・スープレックス', 'エベレストジャーマン', 'バックドロップ', 'タックル',
+'キャプチュード', '河津落とし', 'STO'
+].forEach(function (n) { GRAPPLE_THROW_MOVES[n] = true; });
+function isGrappleLegalMove(name) { return isSubmissionMove(name) ||!!GRAPPLE_THROW_MOVES[name]; }
+// グラップリングの攻防で使う技プール（関節・絞め＋投げ）
+var GRAPPLE_W_MOVES = Object.keys(SUBMISSION_MOVES).concat(Object.keys(GRAPPLE_THROW_MOVES));
+// グラップリングの実況文に紛れ込んではいけない打撃の語（検証でも使う）
+var GRAPPLE_BANNED = ['パウンド', '掌底', 'パンチ', '蹴り', '膝蹴り', '肘打ち', 'ハイキック', 'ミドルキック', 'ローキック', '打撃', 'キック', 'エルボー', 'チョップ', '頭突き', '張り手', '踏みつけ', 'ラリアット', 'ボディプレス'];
+function grappleTextOk(t) {
+for (var i = 0; i < GRAPPLE_BANNED.length; i++) if (String(t).indexOf(GRAPPLE_BANNED[i]) >= 0) return false;
+return true;
 }
 // ---------- 決め台詞コール（feedback 52件目） ----------
 // 看板技が見せ場・決着で決まる場面に流れる、その選手だけの実況コール。
@@ -843,6 +896,9 @@ opts = opts || {};
 var promo = promoDef(st, st.promotionId) || PROMOS.uwf;
 var style = (kind === 'vt' || kind === 'bride' || kind === 'stage')? 'ukei': promo.style;
 var axisWin = (kind === 'vt' || kind === 'bride' || kind === 'stage')? 1.0: promo.axisWin;
+// feedback 55件目：コンテンダーズはグラップリングルールで計算する
+// （立ち技の重みゼロ・寝技主体の中立ルール。勝敗の比重は真剣勝負の舞台並み）。
+if (kind === 'grappling') { style = 'grappling'; axisWin = 1.0; }
 // feedback 54件目：対抗戦で「相手に合わせる」を選んだ場合、総合力は王道の重みで
 // 両者を計算し直し、ファンの勝敗比重も王道寄り（内容重視）にする。
 // 相手の土俵で戦う分、試合の出来には小さなボーナスが付く（quality 側で加算）。
@@ -856,7 +912,10 @@ if (kind === 'title') diff -= 7;
 var p = 1 / (1 + Math.exp(-diff / 8));
 p = clamp(p + (R() - 0.5) * 0.18, 0.04, 0.96);
 var draw = false, win = false;
-if ((promo.style === 'oudou' || promo.style === 'indie') && Math.abs(diff) < 6 && R() < 0.06 && kind === 'normal') draw = true;
+// グラップリングは極めきれなければポイント判定に委ねられるため、
+// 実力が拮抗した試合では判定決着（引き分け）が通常よりずっと多い。
+if (kind === 'grappling' && Math.abs(diff) < 9 && R() < 0.20) draw = true;
+else if ((promo.style === 'oudou' || promo.style === 'indie') && Math.abs(diff) < 6 && R() < 0.06 && kind === 'normal') draw = true;
 else win = R() < p;
 // 試合の出来（勝敗とは別に決まる）
 var techAvg = (me.stand + me.throw + me.ground + op.stand + op.throw + op.ground) / 6;
@@ -869,6 +928,7 @@ if (kind === 'interprom') quality += 6;
 if (styleMatched) quality += 4; // feedback 54：相手の土俵に上がる分、出来が評価されやすい
 if (kind === 'bride') quality += 6; // 大舞台の注目度
 if (kind === 'stage') quality += (opts.qualityPlus || 5); // 参戦先の舞台の注目度
+if (kind === 'grappling') quality += 5; // コンテンダーズの注目度
 if (kind === 'retirement') quality += 10;
 if (st.player.trait === 'nekkyo') quality += 4; // 形質：客を熱狂させるプロは試合の出来が上向く
 quality = clamp(Math.round(quality), 3, 99);
@@ -876,7 +936,7 @@ quality = clamp(Math.round(quality), 3, 99);
 var winComp = win? 1: (draw? 0: -1);
 var qualComp = (quality - 45) / 50;
 var base = 34 * (0.6 + promo.tier * 0.25) * (1 + Math.sqrt(Math.max(0, st.player.fans)) / 40);
-var mult = kind === 'title'? 3: kind === 'feud'? 1.8: kind === 'tournament'? 1.8: kind === 'interprom'? (opts.fanMult || 2.2): kind === 'vt'? (win? 4: 1): kind === 'bride'? (win? 6: 1.5): kind === 'stage'? (win? (opts.fanMult || 3): (opts.fanMult || 3) * 0.3): kind === 'debut'? 1.5: 1;
+var mult = kind === 'title'? 3: kind === 'feud'? 1.8: kind === 'tournament'? 1.8: kind === 'interprom'? (opts.fanMult || 2.2): kind === 'vt'? (win? 4: 1): kind === 'bride'? (win? 6: 1.5): kind === 'stage'? (win? (opts.fanMult || 3): (opts.fanMult || 3) * 0.3): kind === 'grappling'? (win? (opts.fanMult || 4): (opts.fanMult || 4) * 0.25): kind === 'debut'? 1.5: 1;
 var delta = base * (axisWin * winComp + (1 - axisWin) * qualComp * 1.8) * (0.7 + me.cha / 120) * mult;
 if ((kind === 'vt' || kind === 'bride' || kind === 'stage') &&!win &&!draw) {
 var statusF = (st.player.titlesWon > 0 || st.player.fans > 6000)? 2.2: (absOf(st.date.y, st.date.m) - st.debutAbs < 24? 0.35: 1);
@@ -1138,6 +1198,84 @@ turn: [
 '押され続けた{M}。だが下からの狙いは、一度も消えていなかった。',
 '{O}の圧が一瞬緩んだ。その隙に、{M}が体勢を入れ替えた。']
 },
+// feedback 55件目：グラップリング専用の実況プール。タックル、パスガード、
+// スイープ、ポジションの取り合い、極めの攻防だけを描く。
+// 打撃を表す文・技名は一切入れない（検証で機械チェックする）。
+grapple: {
+intro: [
+'ゴング。コンテンダーズのマット。決着は関節と絞め、そしてポイントだけだ。',
+'ゴング。両者とも低い姿勢で距離を測る。ここでは派手さは要らない。ポジションの一つひとつが、勝敗に直結する。',
+'宇野薫が用意した中立のマット。所属も流派も関係ない。寝技の技術だけが物を言う場所だ。',
+'ゴングと同時に組み合った。投げ、タックル、ポジションの奪い合い。地味に見えて、一瞬の油断が命取りになる。',
+'静かなゴング。だが組み合った瞬間の圧は、どの試合にも負けていない。'],
+atk: [
+'{M}の{W}が入った。{O}の体勢が崩れ、ポイントが動いた。',
+'{M}がタックルを決めて上を取った。そのままパスガードを狙い、圧をかけ続ける。',
+'下から{M}が{W}を狙い続ける。{O}は対応に追われ、攻め手が止まった。',
+'{M}が組み勝った。{O}をマットの端まで押し込み、ポジションを支配し始めた。',
+'{M}の{W}が深く入った。{O}の呼吸が乱れ、エスケープが遅れ始める。',
+'スイープ。{M}が下から体勢を入れ替え、一気に上を奪った。',
+'{M}がバックを狙う。{O}は体を入れ替えながら、必死に背中を守った。'],
+def: [
+'{O}の{W}が深く入った。{M}は体を捻りながら、間一髪でエスケープした。',
+'組み際の攻防で{O}が上を取った。{M}は下から関節を狙い、辛うじて凌ぐ。',
+'{O}のプレッシャーが増していく。{M}は受けに回りながら、スイープの隙を窺った。',
+'{O}に上を取られ、{M}は苦しい体勢で耐える時間が続く。関節への圧が、少しずつ増していく。',
+'グラウンドで{O}が主導権を握った。{M}のエスケープは、回を追うごとに遅くなっていく。',
+'{O}の{W}。会場がどよめいた。だが{M}は、まだ目が死んでいない。',
+'{O}がパスガードを決めた。{M}はハーフガードで粘り、フルガードへ戻そうと足を絡めた。'],
+climaxWin: [
+'{O}の{G}が極まりかけた――だが{M}は最後の力で体を捻り、エスケープした。流れが、決定的に変わった。',
+'あと一寸で極まる{G}。{M}は関節の悲鳴に耐え、紙一重で抜け出した。',
+'{O}の{G}が深く入った。だが{M}はタップしない。執念で体勢を入れ替え、危機を脱した。',
+'{O}、渾身の{G}。しかし{M}は最後の最後で腕を引き抜いた。会場にどよめきが走る。'],
+climaxLose: [
+'{M}の{F}が入ったかに見えた。だが{O}は紙一重で外し、体勢を立て直した。',
+'{M}の{F}が深く入った。だが{O}はタップしない。時間をかけて、少しずつ抜け出してきた。',
+'あと一歩で極まる{F}。だが{O}の体の柔らかさが、最後の数センチを許さなかった。',
+'決まったと思った{F}。{O}のエスケープが、それより一瞬だけ速かった。'],
+finishWin: [
+'{F}で一本！　グラップリングのマットで、{M}の技術が実を結んだ。',
+'最後は{F}。{O}の手が、ついにマットを叩いた。',
+'{F}が極まった。文句なしの一本勝ちだ。',
+'{M}の{F}が、長いポジションの奪い合いに終止符を打った。一本。'],
+finishLose: [
+'敗れた。{O}の{G}に、タップせざるを得なかった。',
+'{O}の{G}が極まった。{M}の手が、悔しさと共にマットを叩いた。',
+'一本負け。{O}の技術の前に、{M}の意地は届かなかった。',
+'決め手は{G}。あと一歩の差が、勝敗を分けた。'],
+finishDraw: [
+'判定は引き分け。両者とも極めきれなかったが、ポジションの攻防は一分の隙もなかった。',
+'時間いっぱい、決着はつかなかった。ポイントは互角。グラップリングらしい、重い引き分けだ。',
+'判定ドロー。極めの応酬に、客席からは惜しみない拍手が送られた。'],
+suddenWin: [
+'{O}のタックルに、{M}のカウンターの{F}が合った。そのまま極まる。一瞬の決着だった。',
+'組み際の一瞬。{M}が{F}に滑り込んだ。{O}が気づいたときには、もう逃げられなかった。'],
+suddenLose: [
+'{M}のタックルが読まれていた。{O}のカウンターの{G}。一瞬で体勢が固定された。',
+'攻めたはずの{M}が、逆に{G}に捕らえられた。グラップリングの怖さは、この一瞬にある。'],
+quickWin: [
+'ゴングから、ほとんど時間が経っていない。{M}の{F}が一気に極まった。秒殺の一本だ。',
+'開始早々、{M}が組み付いてそのまま{F}。{O}に何もさせない、圧倒的な幕切れだった。'],
+quickLose: [
+'ゴングから、ほとんど時間が経っていない。{O}の{G}が一気に極まった。{M}は為す術がなかった。',
+'開始早々、{O}の圧に呑まれた。{G}が極まり、試合はあっという間に終わった。'],
+squashWin: [
+'{M}の圧が一方的に続く。{O}には、反撃の糸口すら見えない。',
+'実力差は明らかだった。{M}は全ての局面で{O}を上回り続けた。'],
+squashLose: [
+'{O}の圧が一方的に続く。{M}には、反撃の糸口すら見えない。',
+'実力差は明らかだった。{M}は全ての局面で{O}に上回られ続けた。'],
+grind: [
+'グラウンドの攻防が続く。ポジションの取り合いは、地味だが一寸の差が命取りになる。',
+'両者とも呼吸が荒い。関節の掛け合い、逃げ合い。技術の削り合いが続いている。',
+'体勢が何度も入れ替わる。どちらも決めきれない。だが疲労は、確実に蓄積していた。',
+'長いグラウンド戦。観客の息を呑む音だけが、会場に響いている。'],
+turn: [
+'だが{M}は、まだ諦めていない。{O}の攻めのリズムの乱れを、見逃さなかった。',
+'押され続けた{M}。だが下からの狙いは、一度も消えていなかった。',
+'{O}の圧が一瞬緩んだ。その隙に、{M}が体勢を入れ替えた。']
+},
 death: {
 intro: [
 'ゴング。だが、戦いはリングの中だけでは終わらない。観客の悲鳴と歓声が、最初から交じり合っていた。',
@@ -1274,12 +1412,26 @@ vtFinishWin: [
 brideIntro: [
 'ゴング。総合格闘技「ブライド」のリング。プロレスの常識が通用しない場所で、{M}の真剣勝負が始まる。',
 'ブライドのリングに上がった。観客の質も、空気も、プロレスの会場とはまるで違う。懸かっているのは、プロレスラーの威信だ。',
-'大舞台のゴングが鳴った。対するは、総合の世界で生きてきた男。逃げ場のない真剣勝負が始まる。']
+'大舞台のゴングが鳴った。対するは、総合の世界で生きてきた男。逃げ場のない真剣勝負が始まる。'],
+// feedback 55件目：コンテンダーズ専用の導入と、判定決着の文。
+// 極めきれなかった試合はポイント判定で勝敗がつく（グラップリングの現実）。
+contendersIntro: [
+'ゴング。宇野薫プロデュース「コンテンダーズ」。団体もジムも違う者同士が、中立のマットで組み合う。',
+'コンテンダーズのマットに上がった。決着は関節と絞め、届かなければポイント判定だ。',
+'招待されたのは、寝技に自信のある者だけ。{M}のグラウンドが、他流派の前で試される。'],
+grappleJudgeWin: [
+'判定――{M}のポイント勝ち！　極めきれなかったが、攻め続けた姿勢が評価された。',
+'判定は{M}に軍配。テイクダウンとポジションの支配で、ポイントを積み上げた勝利だ。',
+'時間いっぱい。判定は{M}の勝ち。地味だが、グラップリングでは立派な勝ち方だ。'],
+grappleJudgeLose: [
+'判定負け。極めきれなかった分、ポイントで{O}に及ばなかった。',
+'判定は{O}に軍配。ポジションを取られ続けた時間が、最後に響いた。',
+'時間いっぱい。判定で敗れた。あと一つの攻めが、{M}には足りなかった。']
 };
 function chooseBeatSkeleton(fam, kind, win, draw, quality, diff) {
 if (draw) return 'attrition';
 var favWin = (diff > 0) === win; // 勝者が格上か
-if (fam === 'shoot') {
+if (fam === 'shoot' || fam === 'grapple') {
 if (Math.abs(diff) >= 16 && favWin && R() < 0.8) return 'quick';
 if (quality >= 75 && R() < 0.75) return 'long';
 if (quality <= 32 && R() < 0.4) return 'sudden';
@@ -1296,11 +1448,13 @@ return 'standard';
 function matchBeats(st, opp, kind, win, draw, quality, opts) {
 opts = opts || {};
 var me = st.player, my = me.name, op = opp.name;
+var isGrap = kind === 'grappling'; // feedback 55件目：コンテンダーズのグラップリング戦
 var style = (kind === 'vt' || kind === 'bride')? 'ukei': (promoDef(st, st.promotionId) || {}).style;
+if (isGrap) style = 'grappling';
 // feedback 54件目：「相手に合わせる」を選んだ対抗戦では、実況の系統も王道に寄せる
 // （resolveMatch の総合力計算と一致させる）。
 if (kind === 'interprom' && opts.styleChoice === 'match' && opts.oppPromo && (PROMOS[opts.oppPromo] || {}).style === 'oudou') style = 'oudou';
-var fam = kind === 'vt' || kind === 'bride' || style === 'ukei'? 'shoot': style === 'death'? 'death': 'std';
+var fam = isGrap? 'grapple': kind === 'vt' || kind === 'bride' || style === 'ukei'? 'shoot': style === 'death'? 'death': 'std';
 var F = BEAT_POOLS[fam];
 var pool = finisherPool(st, kind);
 // 得意技（feedback 51件目）：自分の決め技は固定された看板技（finishers[0]）を優先し、
@@ -1320,9 +1474,26 @@ var opFin = oSigs.length? (R() < 0.72? oSigs[0]: pickMove(oSigs, true) || oSigs[
 if (opFin) usedMoves[opFin] = true;
 function mv(side) {
 var sigs = side === 'me'? mySigs: side === 'opp'? oSigs: null;
+if (isGrap) { // グラップリングでは、攻防の技も関節・絞め＋投げだけに限る
+var gsigs = (sigs || []).filter(isGrappleLegalMove);
+if (gsigs.length && R() < 0.38) { var gsm = pickMove(gsigs, true); if (gsm) return gsm; }
+return pickMove(GRAPPLE_W_MOVES, true) || pick(GRAPPLE_W_MOVES);
+}
 if (sigs && sigs.length && R() < 0.38) { var sm = pickMove(sigs, true); if (sm) return sm; }
 var gm = pickMove(pool[pick(['stand', 'throw', 'ground', 'pow', 'spd'])], true);
 return gm || pick(pool[pick(['stand', 'throw', 'ground', 'pow', 'spd'])]);
+}
+if (isGrap) {
+// グラップリングの決着は関節・絞めのみ。両者の決め技をサブミッションに差し替える。
+// 看板技（先頭）がサブミッションならそれを優先し、そうでなければ得意技の中の
+// サブミッション、無ければグラップリングの決め技プールから引く。
+usedMoves = {};
+var mySubs = mySigs.filter(isSubmissionMove);
+fin = mySubs.length? ((mySigs[0] === mySubs[0] && R() < 0.72)? mySubs[0]: pickMove(mySubs, true) || mySubs[0]): pick(pool.ground);
+if (fin) usedMoves[fin] = true;
+var opSubs = oSigs.filter(isSubmissionMove);
+opFin = opSubs.length? ((oSigs[0] === opSubs[0] && R() < 0.72)? opSubs[0]: pickMove(opSubs, true) || opSubs[0]): pick(pool.ground);
+if (opFin) usedMoves[opFin] = true;
 }
 function fill(t, side) {
 var s = String(t).split('{M}').join(my).split('{O}').join(op)
@@ -1354,6 +1525,7 @@ else if (opts.defense) introPool = BEAT_KIND.defenseIntro;
 else if (kind === 'feud') introPool = BEAT_KIND.feudIntro;
 else if (kind === 'interprom') introPool = BEAT_KIND.interpromIntro;
 else if (kind === 'bride') introPool = BEAT_KIND.brideIntro;
+else if (isGrap) introPool = BEAT_KIND.contendersIntro;
 B.push(line(introPool, false));
 // feedback 54件目：スタイル選択を実況の導入に反映する（王道の相手のときだけ）
 if (kind === 'interprom' && opts.oppPromo && (PROMOS[opts.oppPromo] || {}).style === 'oudou' && opts.styleChoice) {
@@ -1418,6 +1590,9 @@ var isSig = mine? (mySigs.length && fin === mySigs[0]): (oSigs.length && opFin =
 if (!isSig) return false;
 var c = mine? playerCall(st, fin): callOf(opp);
 if (!c) return false;
+// グラップリングでは、コール文にも打撃の語が入っていないものだけを流す
+// （決め技がサブミッションの看板技のときだけ、という条件は isSig が担保する）。
+if (isGrap && !grappleTextOk(c)) return false;
 callDone[key] = true;
 if (usedHere[c] || st.recentBeats.indexOf(c) >= 0) return false;
 usedHere[c] = true;
@@ -1441,15 +1616,25 @@ if (st.player.seenMoves[move]) return;
 st.player.seenMoves[move] = true;
 B.push({ t: move + '――' + d + '。', shake: false });
 }
+// グラップリングの見せ場は、サブミッション系の得意技だけ・専用の文で出す
+var SIG_SHOW_GRAP_ME = [
+'{M}の得意技、{S}！　{O}の体勢が大きく崩れた。',
+'ここで{M}の得意技、{S}が襲う！　{O}はエスケープに必死だ。',
+'{M}が得意の{S}を仕掛けた。極まるか――{O}が体を捻って逃げた。'];
+var SIG_SHOW_GRAP_OPP = [
+'{O}の得意技、{S}！　{M}は紙一重でエスケープした。',
+'ここで{O}の得意技、{S}が襲う！　{M}の体勢が大きく崩れた。',
+'{O}が得意の{S}を仕掛けた。極まるか――{M}が体を捻って逃げた。'];
 var showcaseUsed = false;
 function showcase(mine) {
 if (showcaseUsed) return;
 var sigs = mine? mySigs: oSigs;
+if (isGrap) sigs = sigs.filter(isSubmissionMove); // 打撃系の看板技はこの試合では出さない
 if (!sigs.length) return;
 if (R() < 0.5 && fireCall(mine, 'show')) { showcaseUsed = true; return; }
 var s = pickMove(sigs, true);
 if (!s) return;
-var t = pick(mine? SIG_SHOW_ME: SIG_SHOW_OPP).split('{M}').join(my).split('{O}').join(op).split('{S}').join(s);
+var t = pick(isGrap? (mine? SIG_SHOW_GRAP_ME: SIG_SHOW_GRAP_OPP): (mine? SIG_SHOW_ME: SIG_SHOW_OPP)).split('{M}').join(my).split('{O}').join(op).split('{S}').join(s);
 if (usedHere[t] || st.recentBeats.indexOf(t) >= 0) return;
 usedHere[t] = true;
 showcaseUsed = true;
@@ -1459,6 +1644,12 @@ function exchanges(n) { var first = R() < 0.5; for (var i = 0; i < n; i++) B.pus
 function climax() { B.push(line(win? F.climaxWin: F.climaxLose, true)); }
 function finish() {
 var p;
+// グラップリングは極めきれない試合も多い。決着の半分近くはポイント判定でつく
+// （その場合は決め技のコールも技の説明も出さない）。
+if (isGrap && !draw && R() < 0.45) {
+B.push(line(win? BEAT_KIND.grappleJudgeWin: BEAT_KIND.grappleJudgeLose, false));
+return;
+}
 if (draw) p = F.finishDraw;
 else if (kind === 'title') p = win? BEAT_KIND.titleFinishWin: BEAT_KIND.titleFinishLose;
 else if (kind === 'interprom') p = win? BEAT_KIND.interpromFinishWin: BEAT_KIND.interpromFinishLose;
@@ -1648,13 +1839,15 @@ queueMandatory(st, out, { kind: 'interprom', id: 'taikouGen', oppPromo: rival, f
 }
 
 // ---------- トーナメント（王座とは別の頂点） ----------
-// リングズのコンテンダーズをモデルに、各U団体の年1回の勝ち抜き戦。
+// 各U団体の年1回の勝ち抜き戦。大会名は実在のものに寄せた（feedback 55件目で是正：
+// リングズ＝メガバトル・トーナメント／UFW＝1億円トーナメント／バンクラス＝ネオブラッド・トーナメント。
+// 「コンテンダーズ」は宇野薫プロデュースの中立グラップリングイベントで、別枠で実装する）。
 // 他の試合は結果だけが語られ、プレイヤーは準決勝と決勝の2試合を戦う（必須試合キューに乗る）。
 // 優勝は player.tourneyWins に記録され、キャリアの節目としてサマリーに残る。
 var PW_TOURNAMENTS = {
-rings: { name: 'コンテンダーズ', month: 1, gate: 500 },
-ufw: { name: '最強決定トーナメント', month: 8, gate: 500 },
-pancrase: { name: '挑戦者決定トーナメント', month: 11, gate: 500 },
+rings: { name: 'メガバトル・トーナメント', month: 1, gate: 500 },
+ufw: { name: '1億円トーナメント', month: 8, gate: 500 },
+pancrase: { name: 'ネオブラッド・トーナメント', month: 11, gate: 500 },
 own: { name: '旗揚げ記念トーナメント', month: 5, gate: 300 }
 };
 function tourneyOpp(st, stage) {
@@ -1800,6 +1993,7 @@ if (R() >= chance) return;
 var cands = [];
 Object.keys(defs).forEach(function (sid) {
 if (sid === 'oomisoka') return;
+if (sid === 'contenders') return; // コンテンダーズの招待は rollContendersOffer が専用に扱う
 var def = defs[sid];
 if (!stageWindowOk(st, def)) return;
 if (st.player.fans < (def.gate || 0)) return;
@@ -1834,6 +2028,7 @@ return { lines: [(o? o.name: '舞台') + 'からのオファーを断った。']
 function pickStageOpponent(st, sid) {
 var def = stageDefs()[sid] || {};
 var poolType = def.opp || 'bride';
+if (poolType === 'grapplers') return pickContendersOpponent(st);
 if (poolType === 'pancrase') {
 var pr = rosterOf(st, 'pancrase').concat(freelancePool(st, 'pancrase'));
 if (pr.length) return weightedWrestler(pr, 'ukei', st);
@@ -1856,11 +2051,70 @@ return weightedWrestler(sorted.slice(0, Math.max(1, Math.ceil(sorted.length / 2)
 }
 return pickBrideOpponent(st);
 }
+// ---------- コンテンダーズ（feedback 55件目） ----------
+// 宇野薫プロデュース「THE CONTENDERS」（1999〜2003）。団体・ジムの垣根を越えた
+// 中立イベントで、打撃なしのグラップリング専門大会。リングズの大会ではない。
+// 招待は年に1〜2回ほど、寝技テクニック60以上かファン1,000人以上の選手に届く。
+// 相手は他流派・他団体のグラップラー（フリー参戦プール＋各団体の寝技系選手）。
+function contendersWindowOk(st) {
+var def = stageDefs().contenders;
+if (!def) return false;
+return stageWindowOk(st, def);
+}
+function rollContendersOffer(st, out) {
+if (!contendersWindowOk(st)) return;
+if (st.phase!== 'active' ||!st.debutAbs) return; // デビューした現役選手だけが招かれる
+if (st.pendingStageOffer || st.pendingBrideOffer || st.pendingMandatory || st.mustTransfer) return;
+if (st.player.injury > 0) return;
+if (!(st.player.stats.ground >= 60 || st.player.fans >= 1000)) return; // 招待の条件
+var abs = absOf(st.date.y, st.date.m);
+if (abs - (st.player.lastContendersOfferAbs == null? -99: st.player.lastContendersOfferAbs) < 5) return; // 招待の間隔
+if (abs - (st.player.lastContendersAbs == null? -99: st.player.lastContendersAbs) < 4) return; // 参戦直後は空ける
+if (!pickContendersOpponent(st)) return;
+if (R() >= 0.45) return; // 月次の抽選。間隔と合わせて年に1〜2回ほどの招待になる
+var def = stageDefs().contenders;
+st.pendingStageOffer = { stageId: 'contenders', name: def.name, fanMult: def.fanMult };
+st.player.lastContendersOfferAbs = abs;
+st.player.lastStageOfferAbs = abs; // 他の舞台オファーとも間隔を空ける
+out.notices.push({ kind: 'stageOffer', title: 'コンテンダーズへの招待',
+text: '宇野薫プロデュースのグラップリングイベント「コンテンダーズ」から、招待が届いた。団体もジムも違う者同士が中立のマットで組み合う、寝技だけの大会だ。相手は他流派のグラップラー。受けるか、断るかは自分で決められる。' });
+pushHistory(st, 'コンテンダーズから招待が届いた。');
+}
+// コンテンダーズの対戦相手：フリー参戦プール全員＋自団体以外の寝技系選手
+function pickContendersOpponent(st) {
+var pool = [], seen = {};
+function add(w) { if (w &&!seen[w.name]) { seen[w.name] = true; pool.push(w); } }
+freelancers().forEach(function (f) { if (freelanceActive(st, f)) add(f); });
+PROMO_IDS.forEach(function (pid) {
+if (pid === st.promotionId) return; // 同じ団体の選手とは当たらない（他流派との勝負）
+rosterOf(st, pid).forEach(function (w) { if (effStats(st, w).ground >= 62) add(w); });
+});
+if (!pool.length) return null;
+var myC = composite(st.player.stats, 'grappling');
+var sorted = pool.slice().sort(function (a, b) { return composite(effStats(st, a), 'grappling') - composite(effStats(st, b), 'grappling'); });
+var cand = sorted.filter(function (w) { return composite(effStats(st, w), 'grappling') <= myC + 18; });
+if (!cand.length) cand = [sorted[0]];
+if (myC >= 72) cand = sorted; // 強者には最強格のグラップラーも立ちはだかる
+return weightedWrestler(cand, 'grappling', st);
+}
 // 参戦オファーを受けた試合を実行する
 function doStageMatch(st, out) {
 var o = st.pendingStageOffer;
 if (!o) return null;
 st.pendingStageOffer = null;
+if (o.stageId === 'contenders') { // コンテンダーズはグラップリングルールで戦う
+var copp = pickStageOpponent(st, 'contenders');
+if (!copp) return null;
+var cres = resolveMatch(st, copp, 'grappling', { fanMult: o.fanMult || 4 });
+var cabs = absOf(st.date.y, st.date.m);
+st.player.lastStageAbs = cabs;
+st.player.lastContendersAbs = cabs;
+if (cres.win) st.player.contendersWins = (st.player.contendersWins || 0) + 1;
+else if (cres.draw) st.player.contendersDraws = (st.player.contendersDraws || 0) + 1;
+else st.player.contendersLosses = (st.player.contendersLosses || 0) + 1;
+pushHistory(st, 'コンテンダーズに参戦。対 ' + copp.name + '、' + (cres.win? '勝利': cres.draw? '引き分け': '敗北') + '。');
+return cres;
+}
 var opp = pickStageOpponent(st, o.stageId);
 if (!opp) return null;
 var res = resolveMatch(st, opp, 'stage', { fanMult: o.fanMult, qualityPlus: o.stageId === 'oomisoka'? 10: 5 });
