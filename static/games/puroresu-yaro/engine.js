@@ -2095,6 +2095,15 @@ var sorted = pool.slice().sort(function (a, b) { return composite(effStats(st, a
 var cand = sorted.filter(function (w) { return composite(effStats(st, w), 'grappling') <= myC + 18; });
 if (!cand.length) cand = [sorted[0]];
 if (myC >= 72) cand = sorted; // 強者には最強格のグラップラーも立ちはだかる
+// 高坂剛はコンテンダーズで優勝して名を上げ、海の向こうのUFSのレギュラーになった男
+// （史実の補足、feedback 55件目の追加指定）。この舞台では目玉級の強豪として、
+// 格の範囲の外にいても候補に入り、登場の重みも大きくする。能力は1999年の
+// 「上昇」フェイズでグラップリングでも最強格寄りになる既存の配分のまま。
+var tk = pool.filter(function (w) { return w.name === '高坂剛'; });
+if (tk.length) {
+if (cand.indexOf(tk[0]) < 0) cand = cand.concat(tk);
+cand = cand.concat(tk, tk); // 重み3倍で目玉級の登場率にする
+}
 return weightedWrestler(cand, 'grappling', st);
 }
 // 参戦オファーを受けた試合を実行する
