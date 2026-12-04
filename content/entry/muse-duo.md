@@ -71,13 +71,13 @@ Androidアプリだ。Google Playには置いていない。APKファイルを�
 ソースとAPKはGitHubで公開した。
 
 - リポジトリ：[github.com/koktournament/muse-duo](https://github.com/koktournament/muse-duo)
-- APKは [Releases のページ](https://github.com/koktournament/muse-duo/releases/tag/v1.0) に置いてある
+- APKは [Releases のページ](https://github.com/koktournament/muse-duo/releases/tag/v1.1) に置いてある
 
 他の人の役に立つかは知らないが、同じように「複数アカウントのMuseを行き来したい」という人はいるかもしれない。
 
 ## 入れ方
 
-1. GitHubの [Releases](https://github.com/koktournament/muse-duo/releases/tag/v1.0) からAPKをダウンロードする
+1. GitHubの [Releases](https://github.com/koktournament/muse-duo/releases/tag/v1.1) からAPKをダウンロードする
 2. スマホでAPKを開く。「提供元不明アプリ」の許可を求められたら、開いたアプリにインストールを許可する
 3. アプリを開いて、MainタブとSubタブで、それぞれ1回ずつログインする
 
