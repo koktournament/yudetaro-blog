@@ -18,6 +18,52 @@ function esc(s) { return String(s == null? '': s).replace(/[&<>"']/g, function (
 function save() { try { if (S) localStorage.setItem(SAVE_KEY, JSON.stringify(S));} catch (e) {}}
 function loadSave() { try { var raw = localStorage.getItem(SAVE_KEY); if (!raw) return null; var s = JSON.parse(raw); if (!s || s.version !== (window.PW_SAVE_VERSION || 2)) { clearSave(); return null;} return s;} catch (e) { return null;}}
 function clearSave() { try { localStorage.removeItem(SAVE_KEY);} catch (e) {}}
+
+// ---------- BGM（feedback 57：Uのテーマ風オリジナル曲、js/bgm.js の data URI） ----------
+// 設定はセーブデータとは別キーで保持する。読み込み・再生に失敗しても本体は止めない。
+var BGM_MUTE_KEY = 'puroresuYaroBgmMuted';
+var bgmAudio = null;
+function bgmMuted() { try { return localStorage.getItem(BGM_MUTE_KEY) === '1';} catch (e) { return false;}}
+function bgmEnsure() {
+if (bgmAudio) return bgmAudio;
+try {
+if (!window.PW_BGM) return null;
+bgmAudio = new Audio(window.PW_BGM);
+bgmAudio.loop = true;
+bgmAudio.volume = 0.5;
+bgmAudio.preload = 'auto';
+} catch (e) { bgmAudio = null;}
+return bgmAudio;
+}
+function bgmPlay() { var a = bgmEnsure(); if (!a) return; try { var p = a.play(); if (p && p.catch) p.catch(function () {});} catch (e) {}}
+function bgmStart() { try { if (!bgmMuted()) bgmPlay();} catch (e) {}}
+function bgmUpdateBtn() { var b = document.getElementById('bgm-toggle'); if (b) b.textContent = bgmMuted()? '🔇 BGM': '🔊 BGM';}
+function bgmToggle() {
+try {
+var m = !bgmMuted();
+try { localStorage.setItem(BGM_MUTE_KEY, m? '1': '0');} catch (e) {}
+var a = bgmEnsure();
+if (a) { if (m) { try { a.pause();} catch (e) {}} else bgmPlay();}
+bgmUpdateBtn();
+} catch (e) {}
+}
+function bgmInit() {
+try {
+if (!window.PW_BGM) return;
+var b = document.createElement('button');
+b.id = 'bgm-toggle';
+b.className = 'bgm-toggle';
+b.type = 'button';
+b.setAttribute('aria-label', 'BGMのオン・オフ');
+b.addEventListener('click', function (ev) { if (ev.stopPropagation) ev.stopPropagation(); bgmToggle();});
+document.body.appendChild(b);
+bgmUpdateBtn();
+// 自動再生制限対策：最初のタップを契機に再生開始する
+var kick = function () { bgmStart(); document.removeEventListener('pointerdown', kick); document.removeEventListener('click', kick);};
+document.addEventListener('pointerdown', kick);
+document.addEventListener('click', kick);
+} catch (e) {}
+}
 function promo() { return S && S.promotionId? PWEngine.promoDef(S, S.promotionId): null;}
 function pdef(pid) { return S? (PWEngine.promoDef(S, pid) || PW_PROMOTIONS[pid] || null): PW_PROMOTIONS[pid] || null;}
 function fans(n) { return Number(n).toLocaleString('ja-JP');}
@@ -762,5 +808,6 @@ if (confirm('セーブを消して、タイトルに戻りますか？')) { clea
 };
 
 window.PWUI = PWUI;
+bgmInit();
 render();
 })();

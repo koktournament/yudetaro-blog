@@ -37,6 +37,12 @@ button.ghost { background: transparent; }
 button.wide { width: 100%; }
 button.big-btn { width: 100%; font-size: 17px; font-weight: 800; padding: 14px; }
 button.mini-btn { font-size: 12px; padding: 3px 10px; margin-left: 8px; vertical-align: 2px; }
+.bgm-toggle {
+  position: fixed; right: 10px; bottom: 10px; z-index: 90;
+  font-size: 12.5px; padding: 7px 12px; border-radius: 999px;
+  background: rgba(33, 26, 21, .88); color: var(--ink-dim);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .4);
+}
 input[type="text"] {
   font: inherit; color: var(--ink); background: #171310; border: 1px solid var(--line);
   border-radius: 8px; padding: 10px 12px; width: 100%;
