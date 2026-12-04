@@ -260,7 +260,7 @@ var es = PWEngine.effStats(S, w);
 var tag = PWEngine.phaseTagOf(S, w.name);
 var badges = (w.ace? '<span class="badge plain">エース格</span>': '') +
 (champ === w.name? '<span class="badge gold">王者</span>': '') +
-(tag? '<span class="badge ' + (tag === '衰え'? 'phase-down': 'phase-up') + '">' + tag + '</span>': '');
+(tag? '<span class="badge ' + (tag.indexOf('衰え') === 0? 'phase-down': 'phase-up') + '">' + tag + '</span>': '');
 var stats = PW_STAT_KEYS.map(function (k) { return STAT_SHORT[k] + ' ' + es[k]; }).join('／');
 var sigs = (w.sigs && w.sigs.length)? '<div class="r-stats">得意技：' + w.sigs.map(function (s) { var d = (typeof PW_MOVE_DESCS !== 'undefined' && PW_MOVE_DESCS[s])? '（' + PW_MOVE_DESCS[s] + '）': ''; return esc(s) + d; }).join('、') + '</div>': '';
 return '<div class="r-row"><div class="r-head"><b>' + esc(w.name) + '</b>' + badges + '</div>' +
