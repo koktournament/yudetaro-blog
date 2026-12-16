@@ -1,0 +1,1391 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex,nofollow">
+<title>本間製パン大くじ引き大会</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    --bg-void:#0b0f1a;
+    --bg-panel:#141b2c;
+    --bg-panel-2:#1b2438;
+    --gold:#d9a94e;
+    --gold-bright:#f3cf7d;
+    --crimson:#b23a48;
+    --paper:#f5efe3;
+    --ink:#ece7da;
+    --muted:#8b93a8;
+    --line: rgba(217,169,78,0.28);
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(1200px 700px at 50% -10%, #1a2338 0%, var(--bg-void) 55%),
+      var(--bg-void);
+    color:var(--ink);
+    font-family:'Noto Sans JP', sans-serif;
+    overflow-x:hidden;
+    min-height:100vh;
+  }
+  .stage{
+    position:relative;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    padding:32px 20px 90px;
+  }
+
+  /* ---------- header ---------- */
+  .eyebrow{
+    letter-spacing:.4em;
+    font-size:11px;
+    color:var(--gold);
+    margin-top:6px;
+    opacity:.85;
+  }
+  .title-input{
+    font-family:'Shippori Mincho', serif;
+    font-weight:800;
+    font-size:clamp(28px,5vw,52px);
+    text-align:center;
+    color:var(--paper);
+    background:transparent;
+    border:none;
+    outline:none;
+    width:min(90vw,760px);
+    letter-spacing:.03em;
+  }
+  .title-input::placeholder{color:#5b6376;}
+  .divider{
+    width:120px;height:2px;margin:14px 0 4px;
+    background:linear-gradient(90deg, transparent, var(--gold), transparent);
+  }
+
+  /* ---------- setup view ---------- */
+  #setup{
+    width:min(92vw,660px);
+    margin-top:18px;
+  }
+  .panel{
+    background:linear-gradient(180deg, var(--bg-panel), var(--bg-panel-2));
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:22px;
+    box-shadow:0 20px 60px rgba(0,0,0,.35);
+    margin-bottom:16px;
+  }
+  .panel h3{
+    font-family:'Shippori Mincho',serif;
+    font-size:16px;
+    color:var(--gold-bright);
+    margin:0 0 4px;
+    font-weight:700;
+    letter-spacing:.05em;
+  }
+  .panel .hint{
+    font-size:12px;color:var(--muted);margin:0 0 16px;line-height:1.6;
+  }
+
+  .hide-toggle-row{
+    display:flex;align-items:center;justify-content:space-between;
+    background:#0f1526;border:1px solid rgba(217,169,78,0.18);
+    border-radius:10px;padding:10px 14px;margin-bottom:16px;
+  }
+  .hide-toggle-row span{font-size:13px;color:var(--ink);}
+  .hide-toggle-row .sub{display:block;font-size:11px;color:var(--muted);margin-top:2px;}
+  .switch{
+    position:relative;width:42px;height:24px;flex:none;margin-left:12px;
+  }
+  .switch input{opacity:0;width:0;height:0;}
+  .switch .track{
+    position:absolute;inset:0;background:#333c52;border-radius:20px;
+    transition:.2s;cursor:pointer;
+  }
+  .switch .track::before{
+    content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;
+    background:#c7cde0;border-radius:50%;transition:.2s;
+  }
+  .switch input:checked + .track{background:var(--gold);}
+  .switch input:checked + .track::before{transform:translateX(18px);background:#1c1404;}
+
+  .row-legend{
+    display:grid;grid-template-columns:1fr 64px 34px;gap:10px;
+    font-size:10px;color:var(--muted);letter-spacing:.05em;margin-bottom:6px;padding:0 2px;
+  }
+  .row-legend span:nth-child(2){text-align:center;}
+
+  .prize-row{
+    border:1px solid rgba(217,169,78,0.14);
+    border-radius:10px;
+    padding:10px;
+    margin-bottom:10px;
+  }
+  .prize-row-main{
+    display:grid;
+    grid-template-columns:1fr 64px 34px;
+    gap:10px;
+    align-items:center;
+    margin-bottom:8px;
+  }
+  .prize-row input[type="text"], .prize-row input[type="password"], .prize-row input[type="number"]{
+    background:#0f1526;
+    border:1px solid rgba(217,169,78,0.22);
+    border-radius:8px;
+    color:var(--ink);
+    padding:11px 12px;
+    font-size:14px;
+    font-family:'Noto Sans JP',sans-serif;
+    outline:none;
+    transition:border-color .15s;
+    width:100%;
+  }
+  .prize-row input:focus{border-color:var(--gold);}
+  .prize-row input[type="number"]{text-align:center;padding:11px 4px;}
+  .tier-select-label{
+    display:block;font-size:10px;color:var(--muted);letter-spacing:.05em;margin-bottom:4px;
+  }
+  .tier-select{
+    background:#0f1526;
+    border:1px solid rgba(217,169,78,0.22);
+    border-radius:8px;
+    color:var(--ink);
+    padding:10px 10px;
+    font-size:13px;
+    font-family:'Noto Sans JP',sans-serif;
+    outline:none;
+    width:100%;
+    cursor:pointer;
+  }
+  .tier-select:focus{border-color:var(--gold);}
+  .row-remove{
+    background:none;border:1px solid rgba(178,58,72,0.4);
+    color:#d98891;border-radius:8px;cursor:pointer;
+    font-size:16px;line-height:1;height:38px;
+  }
+  .row-remove:hover{background:rgba(178,58,72,0.15);}
+  .add-row{
+    width:100%;
+    padding:10px;
+    border-radius:8px;
+    border:1px dashed rgba(217,169,78,0.4);
+    background:none;
+    color:var(--gold);
+    cursor:pointer;
+    font-size:13px;
+    margin-top:4px;
+    font-family:'Noto Sans JP',sans-serif;
+  }
+  .add-row:hover{background:rgba(217,169,78,0.08);}
+
+  .total-line{
+    display:flex;justify-content:space-between;
+    margin-top:16px;padding-top:14px;
+    border-top:1px solid rgba(217,169,78,0.18);
+    font-size:13px;color:var(--muted);
+  }
+  .total-line b{color:var(--gold-bright);font-size:15px;}
+
+  .video-row{
+    display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  }
+  .video-row label.file-btn{
+    background:#0f1526;border:1px solid rgba(217,169,78,0.3);
+    color:var(--gold-bright);padding:9px 14px;border-radius:8px;
+    font-size:12px;cursor:pointer;
+  }
+  .video-row input[type="file"]{display:none;}
+  .video-name{font-size:12px;color:var(--muted);}
+  .video-clear{
+    background:none;border:none;color:#d98891;font-size:12px;cursor:pointer;
+  }
+
+  .start-btn{
+    width:100%;margin-top:4px;padding:16px;
+    border-radius:10px;border:none;cursor:pointer;
+    background:linear-gradient(180deg, var(--gold-bright), var(--gold));
+    color:#241a06;font-weight:900;font-size:16px;
+    letter-spacing:.08em;
+    font-family:'Noto Sans JP',sans-serif;
+    box-shadow:0 10px 24px rgba(217,169,78,0.25);
+  }
+  .start-btn:disabled{opacity:.4;cursor:not-allowed;box-shadow:none;}
+  .start-btn:not(:disabled):hover{filter:brightness(1.05);}
+
+  /* ---------- draw view ---------- */
+  #draw{display:none;width:100%;max-width:900px;flex-direction:column;align-items:center;}
+  .remain-badge{
+    margin-top:10px;
+    font-size:13px;color:var(--muted);
+    letter-spacing:.1em;
+  }
+  .remain-badge b{color:var(--gold-bright);}
+
+  .knot{width:220px;opacity:.9;margin:22px 0 6px;}
+
+  .card-wrap{
+    position:relative;
+    width:min(88vw,620px);
+    min-height:220px;
+    margin:10px 0 30px;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .card{
+    width:100%;
+    background:linear-gradient(180deg, rgba(245,239,227,0.03), rgba(245,239,227,0));
+    border:1px solid var(--line);
+    border-radius:16px;
+    padding:46px 30px;
+    text-align:center;
+    position:relative;
+    backdrop-filter:blur(2px);
+    transition:border-color .3s, box-shadow .3s;
+  }
+  .card::before,.card::after{
+    content:"";position:absolute;left:24px;right:24px;height:1px;
+    background:linear-gradient(90deg, transparent, var(--gold), transparent);
+    opacity:.5;
+  }
+  .card::before{top:14px;}
+  .card::after{bottom:14px;}
+  .card.atari-glow{
+    border-color:var(--gold-bright);
+    animation:pulseGlow 1.1s ease-in-out infinite;
+  }
+  @keyframes pulseGlow{
+    0%,100%{box-shadow:0 0 18px rgba(243,207,125,0.25);}
+    50%{box-shadow:0 0 46px rgba(243,207,125,0.6);}
+  }
+  .card.hazure-glow{
+    border-color:#e2596a;
+    animation:pulseGlowPremium .8s ease-in-out infinite;
+  }
+  @keyframes pulseGlowPremium{
+    0%,100%{box-shadow:0 0 22px rgba(226,89,106,0.35);}
+    50%{box-shadow:0 0 60px rgba(226,89,106,0.75);}
+  }
+  .card.hazure-glow.shake{
+    animation:pulseGlowPremium .8s ease-in-out infinite, shakeCard .35s ease;
+  }
+  @keyframes shakeCard{
+    0%,100%{transform:translateX(0);}
+    25%{transform:translateX(-6px);}
+    75%{transform:translateX(6px);}
+  }
+
+
+  .card-label{
+    font-size:12px;letter-spacing:.35em;color:var(--muted);
+    margin-bottom:18px;
+  }
+  .card-result{
+    font-family:'Shippori Mincho',serif;
+    font-weight:800;
+    font-size:clamp(26px,5.2vw,46px);
+    color:var(--paper);
+    min-height:1.3em;
+    line-height:1.3;
+  }
+  .card-result.spinning{color:var(--muted);filter:blur(0.3px);}
+  .card-result.tease{
+    color:var(--gold-bright);
+    animation:teasePulse .5s ease;
+  }
+  @keyframes teasePulse{
+    0%{transform:scale(.9);opacity:.4;}
+    50%{transform:scale(1.08);opacity:1;}
+    100%{transform:scale(1);}
+  }
+  .card-result.landed{
+    color:var(--gold-bright);
+    text-shadow:0 0 24px rgba(243,207,125,0.45);
+    animation:settle .5s cubic-bezier(.2,1.4,.4,1);
+  }
+  @keyframes settle{
+    0%{transform:scale(.85);opacity:0;}
+    60%{transform:scale(1.06);opacity:1;}
+    100%{transform:scale(1);}
+  }
+  .card-sub{margin-top:14px;font-size:13px;color:var(--muted);letter-spacing:.05em;}
+
+  .draw-btn{
+    padding:22px 64px;
+    border-radius:100px;
+    border:1px solid var(--gold);
+    background:radial-gradient(120% 140% at 50% -20%, #2a2010, var(--bg-panel));
+    color:var(--gold-bright);
+    font-family:'Shippori Mincho',serif;
+    font-weight:800;
+    font-size:clamp(18px,2.4vw,24px);
+    letter-spacing:.15em;
+    cursor:pointer;
+    box-shadow:0 0 0 rgba(217,169,78,0);
+    transition:box-shadow .25s, transform .12s;
+  }
+  .draw-btn:not(:disabled):hover{box-shadow:0 0 34px rgba(217,169,78,0.35);transform:translateY(-1px);}
+  .draw-btn:active:not(:disabled){transform:translateY(1px);}
+  .draw-btn:disabled{opacity:.35;cursor:not-allowed;border-color:#4a4535;color:#7a7360;}
+
+  .finished-note{
+    margin-top:20px;font-size:14px;color:var(--gold-bright);
+    letter-spacing:.08em;font-family:'Shippori Mincho',serif;
+  }
+
+  /* ---------- dim overlay for special draws ---------- */
+  .dim-overlay{
+    position:fixed;inset:0;background:rgba(4,6,12,0);
+    pointer-events:none;z-index:6;transition:background 1s ease;
+  }
+  .dim-overlay.on{background:rgba(4,6,12,0.55);}
+
+  .flash-overlay{
+    position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:9;
+  }
+  .flash-overlay.pulse{animation:flashPulse .5s ease;}
+  @keyframes flashPulse{
+    0%{opacity:0;}20%{opacity:.85;}100%{opacity:0;}
+  }
+
+  .video-overlay{
+    position:fixed;inset:0;background:#000;z-index:30;
+    display:none;align-items:center;justify-content:center;
+  }
+  .video-overlay.show{display:flex;}
+  .video-overlay video{max-width:100%;max-height:100%;}
+  .video-skip{
+    position:fixed;right:22px;bottom:22px;z-index:31;
+    background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.3);
+    color:#fff;padding:9px 16px;border-radius:100px;font-size:12px;cursor:pointer;
+  }
+  .video-tap-play{
+    position:fixed;inset:0;z-index:32;display:none;
+    align-items:center;justify-content:center;flex-direction:column;gap:16px;
+    background:rgba(0,0,0,0.35);
+  }
+  .video-tap-play.show{display:flex;}
+  .video-tap-play button{
+    width:84px;height:84px;border-radius:50%;
+    background:var(--gold-bright);border:none;color:#241a06;
+    font-size:28px;cursor:pointer;
+    box-shadow:0 0 30px rgba(243,207,125,0.5);
+  }
+  .video-tap-play span{color:#fff;font-size:13px;letter-spacing:.05em;}
+  .bgm-toggle{
+    position:fixed;top:18px;right:18px;
+    padding:9px 14px;border-radius:100px;
+    border:1px solid var(--line);background:var(--bg-panel);
+    color:var(--gold);font-size:12px;cursor:pointer;
+    display:none;
+    align-items:center;gap:6px;
+    z-index:5;
+  }
+  .bgm-toggle.show{display:flex;}
+  .bgm-toggle.muted{color:var(--muted);}
+
+  /* ---------- history drawer ---------- */
+  .hist-toggle{
+    position:fixed;right:18px;bottom:18px;
+    width:44px;height:44px;border-radius:50%;
+    border:1px solid var(--line);background:var(--bg-panel);
+    color:var(--gold);font-size:16px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    z-index:5;
+  }
+  .settings-toggle{
+    position:fixed;left:18px;bottom:18px;
+    width:44px;height:44px;border-radius:50%;
+    border:1px solid var(--line);background:var(--bg-panel);
+    color:var(--muted);font-size:16px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+    z-index:5;
+  }
+  .drawer{
+    position:fixed;right:0;top:0;bottom:0;
+    width:min(86vw,320px);
+    background:var(--bg-panel);
+    border-left:1px solid var(--line);
+    transform:translateX(100%);
+    transition:transform .25s ease;
+    z-index:10;
+    padding:22px 18px;
+    overflow-y:auto;
+  }
+  .drawer.open{transform:translateX(0);}
+  .drawer h4{
+    font-family:'Shippori Mincho',serif;color:var(--gold-bright);
+    font-size:15px;margin:0 0 14px;
+  }
+  .hist-item{
+    display:flex;justify-content:space-between;gap:10px;
+    padding:9px 0;border-bottom:1px solid rgba(255,255,255,0.06);
+    font-size:13px;
+  }
+  .hist-item .n{color:var(--muted);font-size:11px;min-width:22px;}
+  .hist-item .p{color:var(--ink);flex:1;}
+  .hist-item .tag{color:var(--gold-bright);font-size:10px;}
+  .drawer-close{
+    position:absolute;top:16px;right:16px;background:none;border:none;
+    color:var(--muted);font-size:18px;cursor:pointer;
+  }
+  .empty-hist{color:var(--muted);font-size:13px;text-align:center;margin-top:30px;}
+
+  .confirm-box{
+    position:fixed;inset:0;background:rgba(0,0,0,0.55);
+    display:none;align-items:center;justify-content:center;z-index:20;
+  }
+  .confirm-box.open{display:flex;}
+  .confirm-card{
+    background:var(--bg-panel);border:1px solid var(--line);
+    border-radius:14px;padding:26px;width:min(86vw,340px);text-align:center;
+  }
+  .confirm-card p{font-size:14px;color:var(--ink);margin:0 0 18px;line-height:1.6;}
+  .confirm-actions{display:flex;gap:10px;}
+  .confirm-actions button{
+    flex:1;padding:11px;border-radius:8px;cursor:pointer;font-size:13px;
+    font-family:'Noto Sans JP',sans-serif;
+  }
+  .confirm-cancel{background:none;border:1px solid rgba(255,255,255,0.15);color:var(--muted);}
+  .confirm-ok{background:var(--crimson);border:none;color:#fff;font-weight:700;}
+
+  canvas#fx{position:fixed;inset:0;pointer-events:none;z-index:8;}
+
+  .setup-back{
+    background:none;border:none;color:var(--muted);font-size:12px;
+    cursor:pointer;margin-bottom:8px;letter-spacing:.05em;
+  }
+</style>
+</head>
+<body>
+
+<div class="stage">
+  <div class="eyebrow">COMPANY EVENT</div>
+  <input id="titleInput" class="title-input" placeholder="本間製パン大くじ引き大会" maxlength="30"/>
+  <div class="divider"></div>
+
+  <!-- SETUP VIEW -->
+  <div id="setup">
+    <div class="panel">
+      <h3>設定ファイルの書き出し／読み込み</h3>
+      <p class="hint">景品リストやタイトルを小さなファイル（.json）として保存できます。事前にこのファイルを作っておけば、当日どの端末でこのページを開いても「読み込む」だけで同じ内容を復元できます。</p>
+      <div class="video-row">
+        <button class="file-btn" id="exportBtn" style="border:1px solid rgba(217,169,78,0.3);background:#0f1526;color:var(--gold-bright);cursor:pointer;">⬇ ファイルに書き出す</button>
+        <label class="file-btn">📂 ファイルから読み込む<input type="file" id="importInput" accept="application/json,.json"/></label>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>景品リスト</h3>
+      <p class="hint">この画面は主催者用です。入力中の内容は参加者・プロジェクターには表示されません。</p>
+
+      <div class="hide-toggle-row">
+        <div>
+          <span>景品名を隠して入力</span>
+          <span class="sub">ONにすると入力欄がマスク表示になります</span>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="hideToggle"/>
+          <span class="track"></span>
+        </label>
+      </div>
+
+      <div class="row-legend">
+        <span>景品名</span><span>個数</span><span></span>
+      </div>
+      <div id="prizeRows"></div>
+      <button class="add-row" id="addRowBtn">＋ 景品を追加</button>
+      <div class="total-line">
+        <span>景品の合計数</span>
+        <b id="totalCount">0</b>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>演出ごとの動画（任意・最大2本）</h3>
+      <p class="hint">当たり・はずれの演出が発生したとき、名前が確定する直前に全画面で再生されます。いずれもこの端末のセッション内のみ有効です（保存されません／再読み込みで消えます）。まず音声ありで再生を試み、ブロックされた場合は「タップして再生」ボタンを表示します（iPad等で起こることがあります）。本番前に必ず一度リハーサルしてください。</p>
+
+      <div class="tier-select-label" style="margin-top:4px;">当たり演出</div>
+      <div class="video-row">
+        <label class="file-btn">動画を選択<input type="file" id="atariVideoInput" accept="video/*"/></label>
+        <span class="video-name" id="atariVideoNameLabel">未設定</span>
+        <button class="video-clear" id="atariVideoClearBtn" style="display:none;">✕ 解除</button>
+      </div>
+
+      <div class="tier-select-label" style="margin-top:14px;">はずれ演出</div>
+      <div class="video-row">
+        <label class="file-btn">動画を選択<input type="file" id="hazureVideoInput" accept="video/*"/></label>
+        <span class="video-name" id="hazureVideoNameLabel">未設定</span>
+        <button class="video-clear" id="hazureVideoClearBtn" style="display:none;">✕ 解除</button>
+      </div>
+
+
+    </div>
+
+    <div class="panel">
+      <h3>BGM（任意）</h3>
+      <p class="hint">抽選開始と同時にループ再生され、曲が終わったら最初からエンドレスで繰り返されます。この端末のセッション内のみ有効です（保存されません／再読み込みで消えます）。演出動画の再生中は自動的に音量を下げ、終わったら元に戻ります。</p>
+      <div class="video-row">
+        <label class="file-btn">音楽ファイルを選択<input type="file" id="bgmInput" accept="audio/*"/></label>
+        <span class="video-name" id="bgmNameLabel">未設定</span>
+        <button class="video-clear" id="bgmClearBtn" style="display:none;">✕ 解除</button>
+      </div>
+    </div>
+
+    <button class="start-btn" id="startBtn" disabled>抽選をはじめる</button>
+  </div>
+
+  <!-- DRAW VIEW -->
+  <div id="draw">
+    <button class="setup-back" id="backToSetup">← 景品リストを編集する（主催者のみ）</button>
+    <svg class="knot" viewBox="0 0 220 40" fill="none">
+      <path d="M10 20 C 60 -10, 90 50, 110 20 C 130 -10, 160 50, 210 20" stroke="#d9a94e" stroke-width="1.4" opacity="0.75"/>
+      <circle cx="110" cy="20" r="3" fill="#f3cf7d"/>
+    </svg>
+    <div class="remain-badge">残り <b id="remainCount">0</b> 点</div>
+
+    <div class="card-wrap">
+      <div class="card" id="resultCard">
+        <div class="card-label">RESULT</div>
+        <div class="card-result" id="resultText">ボタンを押して抽選</div>
+        <div class="card-sub" id="resultSub">&nbsp;</div>
+      </div>
+    </div>
+
+    <button class="draw-btn" id="drawBtn">抽　選　す　る</button>
+    <div class="finished-note" id="finishedNote" style="display:none;">すべての景品が出ました　🎊</div>
+  </div>
+</div>
+
+<button class="hist-toggle" id="histToggle" title="当選履歴">☰</button>
+<button class="settings-toggle" id="resetToggle" title="リセット">⟲</button>
+
+<div class="drawer" id="drawer">
+  <button class="drawer-close" id="drawerClose">✕</button>
+  <h4>当選履歴</h4>
+  <div id="histList"></div>
+  <button class="add-row" id="exportBtnDrawer" style="margin-top:18px;">⬇ 現在の状態をファイルに書き出す</button>
+</div>
+
+<div class="confirm-box" id="confirmBox">
+  <div class="confirm-card">
+    <p>景品リストと履歴をすべてリセットします。<br>この操作は元に戻せません。よろしいですか？</p>
+    <div class="confirm-actions">
+      <button class="confirm-cancel" id="confirmCancel">キャンセル</button>
+      <button class="confirm-ok" id="confirmOk">リセットする</button>
+    </div>
+  </div>
+</div>
+
+<div class="dim-overlay" id="dimOverlay"></div>
+<div class="flash-overlay" id="flashOverlay"></div>
+<div class="video-overlay" id="videoOverlay">
+  <video id="specialVideo" playsinline webkit-playsinline muted></video>
+  <div class="video-tap-play" id="videoTapPlay">
+    <button id="videoTapBtn">▶</button>
+    <span>タップして再生（音声あり）</span>
+  </div>
+</div>
+<button class="video-skip" id="videoSkip" style="display:none;">スキップ ▶</button>
+<button class="bgm-toggle" id="bgmToggle">🎵 BGM ON</button>
+<audio id="bgmAudio" loop></audio>
+
+<canvas id="fx"></canvas>
+
+<script>
+(function(){
+  const STORE_KEY = 'raffle-state-v5';
+  const SHARED = true;
+
+  let state = {
+    title: '本間製パン大くじ引き大会',
+    prizes: [],
+    log: [],
+    locked: false,
+    hideNames: false,
+    setupPrizes: null,
+    configRevision: null
+  };
+
+  let tierVideos = { atari: null, hazure: null }; // resolved from bundled files or manual upload
+  let bgmURL = null; // resolved from bundled file or manual upload
+
+  // ---------- fixed assets bundled alongside this html on the server (e.g. Netlify) ----------
+  // Place files at these paths next to index.html to have them load automatically —
+  // no per-session file picking needed. If a path doesn't exist, it's silently skipped
+  // and the manual upload controls in the setup screen still work as a fallback.
+  const ASSET_PATHS = {
+    config: './config.json',
+    bgm: './bgm.mp3',
+    videos: {
+      atari: './videos/atari.mp4',
+      hazure: './videos/hazure.mp4'
+    }
+  };
+
+  async function assetExists(url){
+    try{
+      const res = await fetch(url, {method:'HEAD', cache:'no-store'});
+      return res.ok;
+    }catch(e){ return false; } // e.g. opened via file:// locally — just skip
+  }
+
+  async function loadBundledMedia(){
+    const videoLabelIds = {
+      atari:      ['atariVideoNameLabel','atariVideoClearBtn'],
+      hazure:     ['hazureVideoNameLabel','hazureVideoClearBtn']
+    };
+    for(const key of Object.keys(ASSET_PATHS.videos)){
+      const path = ASSET_PATHS.videos[key];
+      if(await assetExists(path)){
+        tierVideos[key] = path;
+        const [labelId, clearId] = videoLabelIds[key];
+        const label = document.getElementById(labelId);
+        const clearBtn = document.getElementById(clearId);
+        if(label) label.textContent = '✓ サーバー上のファイルを使用中（' + path + '）';
+        if(clearBtn) clearBtn.style.display = 'inline';
+      }
+    }
+    if(await assetExists(ASSET_PATHS.bgm)){
+      bgmURL = ASSET_PATHS.bgm;
+      const label = document.getElementById('bgmNameLabel');
+      const clearBtn = document.getElementById('bgmClearBtn');
+      if(label) label.textContent = '✓ サーバー上のファイルを使用中（' + ASSET_PATHS.bgm + '）';
+      if(clearBtn) clearBtn.style.display = 'inline';
+    }
+  }
+
+  function newId(){ return 'p'+Math.random().toString(36).slice(2,9); }
+  function defaultPrizes(){ return [{name:'', qty:1, tier:'none'}]; }
+
+  async function fetchBundledConfig(){
+    try{
+      const res = await fetch(ASSET_PATHS.config, {cache:'no-store'});
+      if(!res.ok) return null;
+      const parsed = await res.json();
+      const incoming = parsed && parsed.state ? parsed.state : parsed;
+      if(!incoming || typeof incoming !== 'object') return null;
+      const revision = (parsed && parsed.revision != null) ? parsed.revision
+        : (incoming.configRevision != null ? incoming.configRevision
+        : (parsed && parsed.exportedAt ? parsed.exportedAt : null));
+      return {incoming, revision};
+    }catch(e){ return null; } // no bundled config (e.g. file://) — fall back to saved state
+  }
+
+  async function loadState(){
+    let saved = null;
+    // 1) this device's saved state, if any
+    if(typeof window.storage !== 'undefined'){
+      try{
+        const res = await window.storage.get(STORE_KEY, SHARED);
+        if(res && res.value) saved = JSON.parse(res.value);
+      }catch(e){ /* not available, or no saved state yet */ }
+    }
+    if(!saved){
+      try{
+        const raw = localStorage.getItem(STORE_KEY);
+        if(raw) saved = JSON.parse(raw);
+      }catch(e){ /* localStorage unavailable (e.g. private/incognito mode) */ }
+    }
+    // 2) the bundled config.json next to this page. It is the organiser's
+    //    source of truth BEFORE the draw starts: if its revision has moved
+    //    on since this device last adopted it, the new prize list replaces
+    //    the saved setup, so an urgent config change reaches a phone that
+    //    has already opened (and cached) the page. Once the draw has
+    //    started (locked, or any result in the log) the saved state wins,
+    //    so a reload mid-draw never loses progress or remaining prizes.
+    const bundled = await fetchBundledConfig();
+    let adopted = false;
+    if(bundled && !saved){
+      state = Object.assign(state, bundled.incoming, {configRevision: bundled.revision});
+      adopted = true;
+    } else if(bundled && saved
+        && bundled.revision != null
+        && saved.configRevision !== bundled.revision
+        && !saved.locked
+        && !(saved.log && saved.log.length)){
+      state = Object.assign(state, bundled.incoming, {
+        prizes: [], log: [], locked: false, configRevision: bundled.revision
+      });
+      adopted = true;
+    } else if(saved){
+      state = Object.assign(state, saved);
+    }
+    render();
+    if(adopted) await saveState();
+  }
+  async function saveState(){
+    const json = JSON.stringify(state);
+    if(typeof window.storage !== 'undefined'){
+      try{ await window.storage.set(STORE_KEY, json, SHARED); }
+      catch(e){ console.error('cloud save failed', e); }
+    }
+    try{ localStorage.setItem(STORE_KEY, json); }
+    catch(e){ console.error('local save failed', e); }
+  }
+
+  // ---------- export / import to a portable file ----------
+  function exportStateToFile(){
+    const payload = {
+      kind: 'raffle-config',
+      version: 4,
+      revision: (state.configRevision != null ? state.configRevision : 1),
+      exportedAt: new Date().toISOString(),
+      state: state
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {type: 'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const stamp = new Date().toISOString().slice(0,16).replace(/[-:T]/g,'').replace(/(\d{8})(\d{4})/,'$1-$2');
+    a.href = url;
+    a.download = `raffle-config-${stamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url), 2000);
+  }
+
+  function importStateFromFile(file){
+    const reader = new FileReader();
+    reader.onload = async ()=>{
+      try{
+        const parsed = JSON.parse(reader.result);
+        const incoming = parsed && parsed.state ? parsed.state : parsed; // accept either wrapped or raw state json
+        if(!incoming || typeof incoming !== 'object'){
+          alert('このファイルは読み込めませんでした。書き出し機能で作成したファイルを選んでください。');
+          return;
+        }
+        const ok = confirm('現在の内容を、このファイルの内容で上書きします。よろしいですか？');
+        if(!ok) return;
+        state = Object.assign({
+          title:'', prizes:[], log:[], locked:false, hideNames:false, setupPrizes:null, configRevision:null
+        }, incoming);
+        const bundled = await fetchBundledConfig();
+        if(bundled) state.configRevision = bundled.revision;
+        await saveState();
+        render();
+      }catch(e){
+        alert('ファイルの読み込みに失敗しました。書き出し機能で作成した.jsonファイルを選んでください。');
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  document.getElementById('exportBtn').addEventListener('click', exportStateToFile);
+  document.getElementById('exportBtnDrawer').addEventListener('click', exportStateToFile);
+  document.getElementById('importInput').addEventListener('change', e=>{
+    const file = e.target.files[0];
+    if(file) importStateFromFile(file);
+    e.target.value = '';
+  });
+
+  // ---------- setup view ----------
+  const prizeRowsEl = document.getElementById('prizeRows');
+  const totalCountEl = document.getElementById('totalCount');
+  const startBtn = document.getElementById('startBtn');
+  const titleInput = document.getElementById('titleInput');
+  const hideToggle = document.getElementById('hideToggle');
+
+  let autosaveTimer = null;
+  function autosave(){
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(saveState, 500);
+  }
+
+  function renderSetupRows(){
+    prizeRowsEl.innerHTML = '';
+    state.setupPrizes.forEach((row, idx) => {
+      const div = document.createElement('div');
+      div.className = 'prize-row';
+      const inputType = state.hideNames ? 'password' : 'text';
+      const tier = row.tier || 'none';
+      div.innerHTML = `
+        <div class="prize-row-main">
+          <input type="${inputType}" placeholder="景品名（例: QUOカード 1000円分）" value="${escapeAttr(row.name)}" data-idx="${idx}" data-field="name"/>
+          <input type="number" min="1" max="99" value="${row.qty}" data-idx="${idx}" data-field="qty"/>
+          <button class="row-remove" data-idx="${idx}">×</button>
+        </div>
+        <label class="tier-select-label">演出</label>
+        <select class="tier-select" data-idx="${idx}" data-field="tier">
+          <option value="none" ${tier==='none'?'selected':''}>演出なし</option>
+          <option value="atari" ${tier==='atari'?'selected':''}>当たり演出</option>
+          <option value="hazure" ${tier==='hazure'?'selected':''}>はずれ演出</option>
+        </select>
+      `;
+      prizeRowsEl.appendChild(div);
+    });
+
+    prizeRowsEl.querySelectorAll('input[data-field="name"], input[data-field="qty"]').forEach(inp=>{
+      inp.addEventListener('input', e=>{
+        const idx = +e.target.dataset.idx;
+        const field = e.target.dataset.field;
+        state.setupPrizes[idx][field] = field==='qty' ? Math.max(1, parseInt(e.target.value||'1',10)) : e.target.value;
+        updateTotals();
+        autosave();
+      });
+    });
+    prizeRowsEl.querySelectorAll('select[data-field="tier"]').forEach(sel=>{
+      sel.addEventListener('change', e=>{
+        const idx = +e.target.dataset.idx;
+        state.setupPrizes[idx].tier = e.target.value;
+        autosave();
+      });
+    });
+    prizeRowsEl.querySelectorAll('.row-remove').forEach(btn=>{
+      btn.addEventListener('click', e=>{
+        const idx = +e.target.dataset.idx;
+        state.setupPrizes.splice(idx,1);
+        if(state.setupPrizes.length===0) state.setupPrizes.push({name:'',qty:1,tier:'none'});
+        renderSetupRows();
+        updateTotals();
+        autosave();
+      });
+    });
+  }
+
+  function updateTotals(){
+    const valid = state.setupPrizes.filter(p=>p.name.trim().length>0);
+    const total = valid.reduce((s,p)=>s+ (parseInt(p.qty,10)||0), 0);
+    totalCountEl.textContent = total;
+    startBtn.disabled = total <= 0;
+  }
+
+  function escapeAttr(s){ return (s||'').replace(/"/g,'&quot;'); }
+  function escapeHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+  document.getElementById('addRowBtn').addEventListener('click', ()=>{
+    state.setupPrizes.push({name:'', qty:1, tier:'none'});
+    renderSetupRows();
+    updateTotals();
+    autosave();
+  });
+
+  hideToggle.addEventListener('change', e=>{
+    state.hideNames = e.target.checked;
+    renderSetupRows();
+    autosave();
+  });
+
+  titleInput.addEventListener('input', e=>{
+    state.title = e.target.value;
+    autosave();
+  });
+
+  // tier video handling (session-only, not persisted to storage — binary files are too large for text storage)
+  function wireVideoUpload(inputId, nameLabelId, clearBtnId, tierKey){
+    const input = document.getElementById(inputId);
+    const nameLabel = document.getElementById(nameLabelId);
+    const clearBtn = document.getElementById(clearBtnId);
+    input.addEventListener('change', e=>{
+      const file = e.target.files[0];
+      if(!file) return;
+      if(tierVideos[tierKey]) URL.revokeObjectURL(tierVideos[tierKey]);
+      tierVideos[tierKey] = URL.createObjectURL(file);
+      nameLabel.textContent = file.name;
+      clearBtn.style.display = 'inline';
+    });
+    clearBtn.addEventListener('click', ()=>{
+      if(tierVideos[tierKey]) URL.revokeObjectURL(tierVideos[tierKey]);
+      tierVideos[tierKey] = null;
+      input.value = '';
+      nameLabel.textContent = '未設定';
+      clearBtn.style.display = 'none';
+    });
+  }
+  wireVideoUpload('atariVideoInput', 'atariVideoNameLabel', 'atariVideoClearBtn', 'atari');
+  wireVideoUpload('hazureVideoInput', 'hazureVideoNameLabel', 'hazureVideoClearBtn', 'hazure');
+
+  // BGM handling (session-only, not persisted to storage — same size-limit reason as videos)
+  const bgmInput = document.getElementById('bgmInput');
+  const bgmNameLabel = document.getElementById('bgmNameLabel');
+  const bgmClearBtn = document.getElementById('bgmClearBtn');
+  const bgmAudio = document.getElementById('bgmAudio');
+  const bgmToggle = document.getElementById('bgmToggle');
+  bgmAudio.loop = true;
+
+  bgmInput.addEventListener('change', e=>{
+    const file = e.target.files[0];
+    if(!file) return;
+    if(bgmURL) URL.revokeObjectURL(bgmURL);
+    bgmURL = URL.createObjectURL(file);
+    bgmNameLabel.textContent = file.name;
+    bgmClearBtn.style.display = 'inline';
+  });
+  bgmClearBtn.addEventListener('click', ()=>{
+    if(bgmURL) URL.revokeObjectURL(bgmURL);
+    bgmURL = null;
+    bgmInput.value = '';
+    bgmNameLabel.textContent = '未設定';
+    bgmClearBtn.style.display = 'none';
+    stopBgm();
+  });
+
+  const BGM_VOLUME_NORMAL = 0.38; // a bit lower than before — it's background music, not the main event
+  const BGM_VOLUME_DUCKED = 0.07;
+
+  function startBgm(){
+    if(!bgmURL) return;
+    bgmAudio.src = bgmURL;
+    bgmAudio.loop = true;
+    bgmAudio.volume = BGM_VOLUME_NORMAL;
+    bgmAudio.currentTime = 0;
+    bgmAudio.play().catch(()=>{ /* click that triggers this is a real user gesture, should succeed */ });
+    bgmToggle.classList.add('show');
+    bgmToggle.classList.remove('muted');
+    bgmToggle.textContent = '🎵 BGM ON';
+  }
+  function stopBgm(){
+    bgmAudio.pause();
+    bgmToggle.classList.remove('show');
+  }
+  bgmToggle.addEventListener('click', ()=>{
+    if(bgmAudio.muted){
+      bgmAudio.muted = false;
+      bgmToggle.classList.remove('muted');
+      bgmToggle.textContent = '🎵 BGM ON';
+    } else {
+      bgmAudio.muted = true;
+      bgmToggle.classList.add('muted');
+      bgmToggle.textContent = '🔇 BGM OFF';
+    }
+  });
+
+  startBtn.addEventListener('click', async ()=>{
+    const prizes = state.setupPrizes
+      .filter(p=>p.name.trim().length>0 && parseInt(p.qty,10)>0)
+      .map(p=>({id:newId(), name:p.name.trim(), qty:parseInt(p.qty,10), remaining:parseInt(p.qty,10), tier:p.tier||'none'}));
+    state.prizes = prizes;
+    state.locked = true;
+    state.log = [];
+    await saveState();
+    render();
+    startBgm(); // called directly from this click handler so it counts as a user gesture for autoplay
+  });
+
+  document.getElementById('backToSetup').addEventListener('click', ()=>{
+    state.locked = false;
+    state.hideNames = true; // default to masked when returning to edit, to avoid accidental peeking
+    state.setupPrizes = state.prizes.length
+      ? state.prizes.map(p=>({name:p.name, qty:p.qty, tier:p.tier||'none'}))
+      : defaultPrizes();
+    stopBgm();
+    render();
+  });
+
+  // ---------- draw view ----------
+  const drawBtn = document.getElementById('drawBtn');
+  const resultText = document.getElementById('resultText');
+  const resultSub = document.getElementById('resultSub');
+  const resultCard = document.getElementById('resultCard');
+  const remainCountEl = document.getElementById('remainCount');
+  const finishedNote = document.getElementById('finishedNote');
+  const dimOverlay = document.getElementById('dimOverlay');
+  const flashOverlay = document.getElementById('flashOverlay');
+  const videoOverlay = document.getElementById('videoOverlay');
+  const specialVideoEl = document.getElementById('specialVideo');
+  const videoSkip = document.getElementById('videoSkip');
+  const videoTapPlay = document.getElementById('videoTapPlay');
+  const videoTapBtn = document.getElementById('videoTapBtn');
+
+
+  function remainingPrizes(){ return state.prizes.filter(p=>p.remaining>0); }
+  function totalRemaining(){ return state.prizes.reduce((s,p)=>s+p.remaining,0); }
+
+  let spinning = false;
+
+  function wait(ms){ return new Promise(r=>setTimeout(r,ms)); }
+
+  function playSpecialVideo(tierKey){
+    const url = tierVideos[tierKey];
+    if(!url) return Promise.resolve();
+    return new Promise(resolve=>{
+      const bgmWasPlaying = bgmURL && !bgmAudio.paused;
+      if(bgmWasPlaying) duckBgm(true);
+
+      specialVideoEl.src = url;
+      specialVideoEl.muted = false; // try WITH sound first — the clip is short, so a silent autoplay defeats the point
+      specialVideoEl.currentTime = 0;
+      videoOverlay.classList.add('show');
+      videoSkip.style.display = 'block';
+      videoTapPlay.classList.remove('show');
+
+      let done = false;
+      function finish(){
+        if(done) return;
+        done = true;
+        videoOverlay.classList.remove('show');
+        videoTapPlay.classList.remove('show');
+        videoSkip.style.display = 'none';
+        specialVideoEl.pause();
+        if(bgmWasPlaying) duckBgm(false);
+        resolve();
+      }
+      videoSkip.onclick = finish;
+      specialVideoEl.onended = finish;
+
+      videoTapBtn.onclick = ()=>{
+        videoTapPlay.classList.remove('show');
+        specialVideoEl.muted = false;
+        specialVideoEl.currentTime = 0;
+        specialVideoEl.play().catch(finish);
+      };
+
+      specialVideoEl.play().catch(()=>{
+        // unmuted autoplay blocked (common on iPad/Safari) — pause and ask for one tap
+        // rather than falling back to a silent play, so sound is never lost on a 5-second clip
+        videoTapPlay.classList.add('show');
+      });
+    });
+  }
+
+  function duckBgm(down){
+    if(!bgmURL) return;
+    bgmAudio.volume = down ? BGM_VOLUME_DUCKED : BGM_VOLUME_NORMAL;
+  }
+
+  const MYSTERY_TOKENS = ['？', '？？', '？？？', '・', '・・', '・・・', '〇', '☆'];
+  function randomMystery(){
+    return MYSTERY_TOKENS[Math.floor(Math.random()*MYSTERY_TOKENS.length)];
+  }
+
+  // ---------- synthesized sound effects (no audio files needed) ----------
+  let audioCtx = null;
+  function getAudioCtx(){
+    if(!audioCtx){
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if(!AC) return null;
+      audioCtx = new AC();
+    }
+    if(audioCtx.state === 'suspended') audioCtx.resume();
+    return audioCtx;
+  }
+  function tone(freq, start, dur, type, vol){
+    const ctx = getAudioCtx();
+    if(!ctx) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.value = freq;
+    const t = ctx.currentTime + start;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(vol, t + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(gain).connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+  }
+  function playTick(){
+    try{ tone(950 + Math.random()*80, 0, 0.045, 'square', 0.14); }catch(e){}
+  }
+  function playChimeNormal(){
+    try{
+      [523.25, 659.25, 783.99].forEach((f,i)=>tone(f, i*0.09, 0.5, 'sine', 0.22));
+    }catch(e){}
+  }
+  function playFanfareAtari(){
+    try{
+      [523.25, 659.25, 783.99, 1046.5].forEach((f,i)=>tone(f, i*0.1, 0.6, 'triangle', 0.26));
+    }catch(e){}
+  }
+  function playFanfareHazure(){
+    try{
+      tone(196.00, 0, 0.25, 'sawtooth', 0.2); // low "uh oh" stinger
+      [523.25, 659.25, 783.99].forEach((f,i)=>tone(f, 0.28 + i*0.1, 0.55, 'sine', 0.26)); // recovers into a bright resolve
+    }catch(e){}
+  }
+  function playTwistUp(){
+    try{ tone(700, 0, 0.12, 'triangle', 0.2); tone(1100, 0.08, 0.2, 'triangle', 0.22); }catch(e){}
+  }
+  function playTwistDown(){
+    try{ tone(600, 0, 0.15, 'sine', 0.2); tone(300, 0.12, 0.28, 'sine', 0.18); }catch(e){}
+  }
+
+  const TIER_CONFIG = {
+    atari:      { label:'当たり演出',           buildMood:'confident', landingMood:'big',  twist:false },
+    hazure:     { label:'はずれ演出',           buildMood:'tense',     landingMood:'soft', twist:false }
+  };
+
+  async function doDraw(){
+    if(spinning) return;
+    const pool = remainingPrizes();
+    if(pool.length===0) return;
+    getAudioCtx(); // resume/create within the click's gesture so later tones aren't blocked
+    spinning = true;
+    drawBtn.disabled = true;
+    resultCard.classList.remove('atari-glow','hazure-glow','shake');
+    resultText.classList.remove('landed','tease');
+    resultText.classList.add('spinning');
+    resultSub.textContent = '\u00A0';
+
+    const weighted = [];
+    pool.forEach(p=>{ for(let i=0;i<p.remaining;i++) weighted.push(p); });
+    const winner = weighted[Math.floor(Math.random()*weighted.length)];
+    const tier = winner.tier || 'none';
+    const cfg = TIER_CONFIG[tier];
+
+    if(cfg){
+      await runTierSequence(tier, cfg);
+    } else {
+      await runNormalSpin();
+    }
+
+    winner.remaining -= 1;
+    state.log.unshift({name:winner.name, ts:Date.now(), tier});
+    resultText.classList.remove('spinning','tease');
+    resultText.textContent = winner.name;
+    resultText.classList.add('landed');
+    resultSub.textContent = '当選！';
+
+    const landingMood = cfg ? cfg.landingMood : 'normal';
+    if(landingMood==='big'){
+      playFanfareAtari();
+      fireConfetti('atari');
+      flashOverlay.classList.add('pulse');
+      setTimeout(()=>flashOverlay.classList.remove('pulse'), 550);
+    } else if(landingMood==='soft'){
+      playChimeNormal();
+      fireConfetti('normal');
+    } else {
+      playChimeNormal();
+      fireConfetti('normal');
+    }
+    dimOverlay.classList.remove('on');
+    resultCard.classList.remove('atari-glow','hazure-glow','shake');
+
+    await saveState();
+    updateDrawUI();
+    spinning = false;
+    drawBtn.disabled = totalRemaining()===0;
+  }
+
+  async function runNormalSpin(){
+    let delay = 55, elapsed = 0;
+    const totalDuration = 1500 + Math.random()*400;
+    await new Promise(resolve=>{
+      function tick(){
+        resultText.textContent = randomMystery();
+        playTick();
+        elapsed += delay;
+        delay = Math.min(delay * 1.14, 260);
+        if(elapsed < totalDuration) setTimeout(tick, delay); else resolve();
+      }
+      tick();
+    });
+  }
+
+  async function runTierSequence(tierKey, cfg){
+    const isTense = cfg.buildMood === 'tense';
+    const buildGlow = isTense ? 'hazure-glow' : 'atari-glow';
+    const teaseCount = isTense ? 3 : 2;
+    const buildDuration = isTense ? 2000 : 1400;
+
+    dimOverlay.classList.add('on');
+    resultCard.classList.add(buildGlow);
+    resultSub.textContent = isTense ? 'とんでもないことが起こる予感…' : '何かが起こる予感…';
+
+    // fast cycling build-up
+    let delay = 45, elapsed = 0;
+    await new Promise(resolve=>{
+      function tick(){
+        resultText.textContent = randomMystery();
+        playTick();
+        elapsed += delay;
+        if(elapsed < buildDuration) setTimeout(tick, delay); else resolve();
+      }
+      tick();
+    });
+
+    // near-miss teases that slow down and pause
+    for(let i=0;i<teaseCount;i++){
+      resultText.textContent = randomMystery();
+      resultText.classList.remove('spinning');
+      resultText.classList.add('tease');
+      resultSub.textContent = isTense ? 'まさか…！？' : 'これかも…！？';
+      if(isTense) resultCard.classList.add('shake');
+      await wait(isTense ? 780 : 700);
+      resultText.classList.remove('tease');
+      resultCard.classList.remove('shake');
+      resultText.classList.add('spinning');
+      await wait(isTense ? 300 : 350);
+    }
+
+    // the "swerve" beat: build-up mood and landing mood disagree, so the
+    // atmosphere visibly/audibly flips right before the reveal
+    if(cfg.twist){
+      resultCard.classList.remove('shake');
+      if(cfg.landingMood === 'big'){
+        // felt like a miss coming — flips to hopeful
+        resultCard.classList.remove('hazure-glow');
+        resultCard.classList.add('atari-glow');
+        resultSub.textContent = 'まさか…！';
+        playTwistUp();
+      } else {
+        // felt like a sure win coming — flips to a letdown
+        resultCard.classList.remove('atari-glow');
+        resultSub.textContent = 'あれ…？';
+        playTwistDown();
+      }
+      await wait(550);
+    } else {
+      resultCard.classList.remove('atari-glow','hazure-glow');
+      if(cfg.landingMood === 'big') resultCard.classList.add('atari-glow');
+    }
+
+    resultSub.textContent = '\u00A0';
+
+    // optional fullscreen video at the suspense peak
+    if(tierVideos[tierKey]){
+      await playSpecialVideo(tierKey);
+      resultText.classList.add('spinning');
+    }
+
+    // final quick roll into the true winner
+    let d2 = 60, e2 = 0;
+    const finalDuration = isTense ? 900 : 700;
+    await new Promise(resolve=>{
+      function tick(){
+        resultText.textContent = randomMystery();
+        playTick();
+        e2 += d2;
+        d2 = Math.min(d2*1.2, 200);
+        if(e2 < finalDuration) setTimeout(tick, d2); else resolve();
+      }
+      tick();
+    });
+  }
+
+  drawBtn.addEventListener('click', doDraw);
+
+  function updateDrawUI(){
+    const remain = totalRemaining();
+    remainCountEl.textContent = remain;
+    drawBtn.disabled = remain===0 || spinning;
+    finishedNote.style.display = remain===0 ? 'block' : 'none';
+    renderHistory();
+  }
+
+  // ---------- history drawer ----------
+  const drawer = document.getElementById('drawer');
+  const histList = document.getElementById('histList');
+  document.getElementById('histToggle').addEventListener('click', ()=>drawer.classList.add('open'));
+  document.getElementById('drawerClose').addEventListener('click', ()=>drawer.classList.remove('open'));
+
+  function renderHistory(){
+    if(state.log.length===0){
+      histList.innerHTML = '<div class="empty-hist">まだ当選履歴はありません</div>';
+      return;
+    }
+    histList.innerHTML = state.log.map((item, i)=>{
+      const n = state.log.length - i;
+      const cfg = TIER_CONFIG[item.tier];
+      const tag = cfg ? `<span class="tag">★${escapeHtml(cfg.label)}</span>` : '';
+      return `<div class="hist-item"><span class="n">${n}</span><span class="p">${escapeHtml(item.name)}</span>${tag}</div>`;
+    }).join('');
+  }
+
+  // ---------- reset ----------
+  const confirmBox = document.getElementById('confirmBox');
+  document.getElementById('resetToggle').addEventListener('click', ()=>confirmBox.classList.add('open'));
+  document.getElementById('confirmCancel').addEventListener('click', ()=>confirmBox.classList.remove('open'));
+  document.getElementById('confirmOk').addEventListener('click', async ()=>{
+    const bundled = await fetchBundledConfig();
+    if(bundled){
+      state = Object.assign({
+        title:'', prizes:[], log:[], locked:false, hideNames:false, setupPrizes:null
+      }, bundled.incoming, {prizes:[], log:[], locked:false, configRevision: bundled.revision});
+    } else {
+      state = { title: state.title || '本間製パン大くじ引き大会', prizes:[], log:[], locked:false, hideNames:false, setupPrizes: defaultPrizes(), configRevision: null };
+    }
+    confirmBox.classList.remove('open');
+    drawer.classList.remove('open');
+    await saveState();
+    render();
+  });
+
+  // ---------- confetti ----------
+  const canvas = document.getElementById('fx');
+  const ctx = canvas.getContext('2d');
+  function resizeCanvas(){ canvas.width = innerWidth; canvas.height = innerHeight; }
+  resizeCanvas();
+  window.addEventListener('resize', resizeCanvas);
+
+  const COLORS_GOLD = ['#d9a94e','#f3cf7d','#b23a48','#f5efe3'];
+  const COLORS_HAZURE = ['#e2596a','#f5efe3','#f3cf7d','#ff8899'];
+  let particles = [];
+  function fireConfetti(mode){
+    // mode: 'normal' | 'atari' | 'hazure'
+    const big = mode !== 'normal';
+    const n = mode==='hazure' ? 320 : (mode==='atari' ? 220 : 90);
+    const spread = mode==='hazure' ? 340 : (mode==='atari' ? 260 : 140);
+    const colors = mode==='hazure' ? COLORS_HAZURE : COLORS_GOLD;
+    for(let i=0;i<n;i++){
+      particles.push({
+        x: innerWidth/2 + (Math.random()-0.5)*spread,
+        y: innerHeight*0.38,
+        vx: (Math.random()-0.5)*(big?14:9),
+        vy: -Math.random()*(big?14:9) - 4,
+        g: 0.26 + Math.random()*0.14,
+        size: (big?5:4) + Math.random()*5,
+        color: colors[Math.floor(Math.random()*colors.length)],
+        rot: Math.random()*Math.PI,
+        vr: (Math.random()-0.5)*0.3,
+        life: 0,
+        maxLife: (big?130:90) + Math.random()*40
+      });
+    }
+    if(mode==='hazure'){
+      setTimeout(()=>fireConfetti('atari'), 300);
+      setTimeout(()=>fireConfetti('normal'), 650);
+    } else if(mode==='atari'){
+      setTimeout(()=>fireConfetti('normal'), 350);
+    }
+  }
+  function animateParticles(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    particles.forEach(p=>{
+      p.vy += p.g; p.x += p.vx; p.y += p.vy; p.rot += p.vr; p.life++;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - p.life/p.maxLife);
+      ctx.translate(p.x,p.y); ctx.rotate(p.rot);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.size/2,-p.size/2,p.size,p.size*0.6);
+      ctx.restore();
+    });
+    particles = particles.filter(p=>p.life < p.maxLife);
+    requestAnimationFrame(animateParticles);
+  }
+  animateParticles();
+
+  // ---------- render orchestration ----------
+  function render(){
+    titleInput.value = state.title || '';
+    hideToggle.checked = !!state.hideNames;
+
+    if(state.locked && state.prizes.length){
+      document.getElementById('setup').style.display = 'none';
+      document.getElementById('draw').style.display = 'flex';
+      resultText.textContent = 'ボタンを押して抽選';
+      resultText.classList.remove('landed','spinning','tease');
+      resultSub.textContent = '\u00A0';
+      resultCard.classList.remove('atari-glow','hazure-glow','shake');
+      dimOverlay.classList.remove('on');
+      updateDrawUI();
+    } else {
+      document.getElementById('setup').style.display = 'block';
+      document.getElementById('draw').style.display = 'none';
+      if(!state.setupPrizes || state.setupPrizes.length===0) state.setupPrizes = defaultPrizes();
+      renderSetupRows();
+      updateTotals();
+    }
+  }
+
+  loadBundledMedia();
+  loadState();
+})();
+</script>
+</body>
+</html>

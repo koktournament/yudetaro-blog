@@ -1,0 +1,75 @@
+{
+  "kind": "raffle-config",
+  "version": 4,
+  "revision": 1,
+  "exportedAt": "2026-12-15T23:26:32.664Z",
+  "state": {
+    "title": "本間製パン大くじ引き大会",
+    "prizes": [],
+    "log": [],
+    "locked": false,
+    "hideNames": false,
+    "setupPrizes": [
+      {
+        "name": "食パン3斤　　５０本",
+        "qty": 1,
+        "tier": "atari"
+      },
+      {
+        "name": "食パン3斤　　４０本",
+        "qty": 1,
+        "tier": "atari"
+      },
+      {
+        "name": "食パン3斤　　３０本",
+        "qty": 1,
+        "tier": "atari"
+      },
+      {
+        "name": "食パン3斤　　２０本",
+        "qty": 1,
+        "tier": "none"
+      },
+      {
+        "name": "食パン3斤　　１０本",
+        "qty": 2,
+        "tier": "none"
+      },
+      {
+        "name": "バンテリンペアチケット",
+        "qty": 3,
+        "tier": "atari"
+      },
+      {
+        "name": "百貨店商品券　",
+        "qty": 3,
+        "tier": "none"
+      },
+      {
+        "name": "ビール券　",
+        "qty": 2,
+        "tier": "none"
+      },
+      {
+        "name": "カタログギフト",
+        "qty": 3,
+        "tier": "none"
+      },
+      {
+        "name": "スクラッチくじ",
+        "qty": 2,
+        "tier": "none"
+      },
+      {
+        "name": "入浴剤セット",
+        "qty": 1,
+        "tier": "none"
+      },
+      {
+        "name": "ラスク　３枚",
+        "qty": 4,
+        "tier": "hazure"
+      }
+    ]
+  }
+}
