@@ -634,6 +634,15 @@
     }catch(e){ return false; } // e.g. opened via file:// locally — just skip
   }
 
+  // Download the whole file up front and keep it in memory, so the draw
+  // never waits on the venue's signal at the moment a video/BGM starts.
+  async function preloadToMemory(path){
+    const res = await fetch(path);
+    if(!res.ok) throw new Error('preload failed: ' + path);
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
+  }
+
   async function loadBundledMedia(){
     const videoLabelIds = {
       atari:      ['atariVideoNameLabel','atariVideoClearBtn'],
@@ -642,20 +651,28 @@
     for(const key of Object.keys(ASSET_PATHS.videos)){
       const path = ASSET_PATHS.videos[key];
       if(await assetExists(path)){
-        tierVideos[key] = path;
+        tierVideos[key] = path; // usable immediately; replaced by the in-memory copy below
         const [labelId, clearId] = videoLabelIds[key];
         const label = document.getElementById(labelId);
         const clearBtn = document.getElementById(clearId);
-        if(label) label.textContent = '✓ サーバー上のファイルを使用中（' + path + '）';
+        if(label) label.textContent = '事前読み込み中…（' + path + '）';
         if(clearBtn) clearBtn.style.display = 'inline';
+        preloadToMemory(path).then(url=>{
+          if(tierVideos[key] === path) tierVideos[key] = url;
+          if(label && tierVideos[key] === url) label.textContent = '✓ 事前読み込み完了（電波が弱くても再生できます）';
+        }).catch(()=>{ if(label) label.textContent = '✓ サーバー上のファイルを使用中（' + path + '）'; });
       }
     }
     if(await assetExists(ASSET_PATHS.bgm)){
       bgmURL = ASSET_PATHS.bgm;
       const label = document.getElementById('bgmNameLabel');
       const clearBtn = document.getElementById('bgmClearBtn');
-      if(label) label.textContent = '✓ サーバー上のファイルを使用中（' + ASSET_PATHS.bgm + '）';
+      if(label) label.textContent = '事前読み込み中…（' + ASSET_PATHS.bgm + '）';
       if(clearBtn) clearBtn.style.display = 'inline';
+      preloadToMemory(ASSET_PATHS.bgm).then(url=>{
+        if(bgmURL === ASSET_PATHS.bgm) bgmURL = url;
+        if(label && bgmURL === url) label.textContent = '✓ 事前読み込み完了（電波が弱くても再生できます）';
+      }).catch(()=>{ if(label) label.textContent = '✓ サーバー上のファイルを使用中（' + ASSET_PATHS.bgm + '）'; });
     }
   }
 
