@@ -1,7 +1,7 @@
 {
   "kind": "raffle-config",
   "version": 4,
-  "revision": 1,
+  "revision": 2,
   "exportedAt": "2026-12-15T23:26:32.664Z",
   "state": {
     "title": "本間製パン大くじ引き大会",
@@ -41,13 +41,13 @@
         "tier": "atari"
       },
       {
-        "name": "百貨店商品券　",
-        "qty": 3,
+        "name": "グルメカード　",
+        "qty": 2,
         "tier": "none"
       },
       {
         "name": "ビール券　",
-        "qty": 2,
+        "qty": 3,
         "tier": "none"
       },
       {
