@@ -263,12 +263,12 @@
     50%{box-shadow:0 0 46px rgba(243,207,125,0.6);}
   }
   .card.hazure-glow{
-    border-color:#e2596a;
+    border-color:var(--gold-bright);
     animation:pulseGlowPremium .8s ease-in-out infinite;
   }
   @keyframes pulseGlowPremium{
-    0%,100%{box-shadow:0 0 22px rgba(226,89,106,0.35);}
-    50%{box-shadow:0 0 60px rgba(226,89,106,0.75);}
+    0%,100%{box-shadow:0 0 18px rgba(243,207,125,0.25);}
+    50%{box-shadow:0 0 46px rgba(243,207,125,0.6);}
   }
   .card.hazure-glow.shake{
     animation:pulseGlowPremium .8s ease-in-out infinite, shakeCard .35s ease;
@@ -1202,7 +1202,7 @@
 
     dimOverlay.classList.add('on');
     resultCard.classList.add(buildGlow);
-    resultSub.textContent = isTense ? 'とんでもないことが起こる予感…' : '何かが起こる予感…';
+    resultSub.textContent = '何かが起こる予感…';
 
     // fast cycling build-up
     let delay = 45, elapsed = 0;
@@ -1221,7 +1221,7 @@
       resultText.textContent = randomMystery();
       resultText.classList.remove('spinning');
       resultText.classList.add('tease');
-      resultSub.textContent = isTense ? 'まさか…！？' : 'これかも…！？';
+      resultSub.textContent = 'これかも…！？';
       if(isTense) resultCard.classList.add('shake');
       await wait(isTense ? 780 : 700);
       resultText.classList.remove('tease');
