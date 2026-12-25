@@ -6,6 +6,9 @@ title = 'yudetaro.com'
 theme = 'PaperMod'
 [params]
   disableSpecial1stPost = true
+  [params.homeInfoParams]
+    Title = "食べて、調べて、遊ぶ。"
+    Content = "茹で太郎の置き場。記事と、調べものツールと、自作ゲーム。"
   [params.assets]
     favicon = "/favicon.ico"
     favicon16 = "/favicon-16x16.png"

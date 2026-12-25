@@ -1,0 +1,15 @@
+{{- with site.Params.homeInfoParams }}
+<article class="first-entry home-info signboard">
+    <header class="entry-header">
+        <h1>{{ .Title | markdownify }}</h1>
+    </header>
+    <div class="entry-content">
+        {{ .Content | markdownify }}
+    </div>
+    <nav class="signboard-buttons">
+        <a class="signboard-btn" href="/tools/">調べものツール</a>
+        <a class="signboard-btn" href="/games/">自作ゲーム</a>
+        <a class="signboard-btn" href="/categories/">カテゴリから読む</a>
+    </nav>
+</article>
+{{- end }}
