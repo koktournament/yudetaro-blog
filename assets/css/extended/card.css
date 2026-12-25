@@ -1,0 +1,65 @@
+/* 一覧のカード化＋抜粋短縮（2026-12-25、ホームページ改訂の第一弾） */
+
+/* カードの器 */
+body.list .post-entry {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--entry);
+    padding: 18px 20px;
+    margin-bottom: 20px;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+body.list .post-entry:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+}
+
+/* カバーは一覧では横いっぱい・16:9にそろえる */
+body.list .entry-cover {
+    max-width: 100%;
+    margin: 0 0 14px 0;
+}
+
+body.list .entry-cover img {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    border-radius: 8px;
+}
+
+/* タイトル */
+body.list .entry-header h2 {
+    font-size: 22px;
+    line-height: 1.45;
+    margin: 0 0 8px 0;
+}
+
+/* 抜粋は3行で切る（長文の壁をなくす） */
+body.list .entry-content p {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.7;
+    color: var(--secondary);
+}
+
+/* 日付などのフッター */
+body.list .entry-footer {
+    margin-top: 10px;
+    font-size: 13px;
+    color: var(--secondary);
+}
+
+@media (max-width: 600px) {
+    body.list .post-entry {
+        padding: 14px 16px;
+        margin-bottom: 16px;
+    }
+    body.list .entry-header h2 {
+        font-size: 19px;
+    }
+}
